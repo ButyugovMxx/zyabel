@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141817">
+  <title>Проложи маршрут{% if tcp_mode %} · TCP/IP{% endif %} — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
+  {% if station %}<script src="{{ url_for('static', filename='router-projects.js') }}" defer></script>{% endif %}
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="plain-link" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap router-game" id="router-game" data-mode="{{ 'tcp-ip' if tcp_mode else 'projects' }}"{% if station %} data-station='{{ station | tojson }}' data-channels='{{ channels | tojson }}'{% endif %}>
+    <nav class="router-modes" aria-label="Режим челленджа">
+      <a href="{{ url_for('magic') }}"{% if not tcp_mode %} aria-current="page"{% endif %}>Проекты</a>
+      <a href="{{ url_for('magic', mode='tcp-ip') }}"{% if tcp_mode %} aria-current="page"{% endif %}>Уровни TCP/IP</a>
+    </nav>
+    <div class="layout">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> {{ 'Модель TCP/IP' if tcp_mode else 'Одиночный челлендж' }}</p>
+        <h1 id="page-title">Проложи <span>маршрут</span></h1>
+        {% for message in get_flashed_messages() %}
+          <p class="notice" role="alert">{{ message }}</p>
+        {% endfor %}
+        <div class="intro-text">
+          {% if station %}
+            <p class="greeting">{{ station.name }}, сегодня ты за пультом.</p>
+          {% endif %}
+          {% if tcp_mode %}
+            <h2 class="router-rules-title">Правила</h2>
+            <ol class="router-rules">
+              <li>Доставь 9 из {{ channels | map(attribute='examples') | map('length') | sum }} пакетов за 30 секунд.</li>
+              <li>До развилки выбери уровень термина кнопкой или клавишей 1–4.</li>
+              <li>Четвёртая ошибка завершает раунд. «Заново» запускает новую попытку.</li>
+            </ol>
+          {% else %}
+            <p>Доставь 15 пакетов за 30 секунд. Выбирай узел по значку на пакете до развилки. Четвёртая ошибка завершит попытку.</p>
+          {% endif %}
+        </div>
+
+        {% if station %}
+          {% if station.demo %}<p class="router-demo">Деморежим</p>{% endif %}
+          <noscript><p class="notice">Включи JavaScript, чтобы начать челлендж.</p></noscript>
+        {% else %}
+          <div class="actions">
+            {% if oauth_ready %}
+              <a class="button primary" href="{{ url_for('yandex_login', mode='tcp-ip' if tcp_mode else None) }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+            {% else %}
+              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+            {% endif %}
+            {% if demo_enabled %}
+              <form method="post" action="{{ url_for('demo') }}">
+                <input type="hidden" name="token" value="{{ form_token }}">
+                {% if tcp_mode %}<input type="hidden" name="mode" value="tcp-ip">{% endif %}
+                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="board router-board" id="router-board" data-phase="idle" aria-labelledby="board-title">
+        <header class="board-header">
+          <h2 id="board-title">{{ 'Уровни TCP/IP' if tcp_mode else 'Маршрутизатор' }}</h2>
+          <span class="connection"><span class="status-light" aria-hidden="true"></span><span id="router-phase">{% if station %}Готов к запуску{% else %}Ожидание входа{% endif %}</span></span>
+        </header>
+
+        <div class="router-stats">
+          <div><span>Время</span><strong id="router-time">30 с</strong></div>
+          <div><span>Доставлено</span><strong id="router-score">0</strong></div>
+          <div><span>Ошибки</span><strong id="router-errors">0 / 3</strong></div>
+        </div>
+        <div class="router-timer" aria-hidden="true"><span id="router-time-bar"></span></div>
+
+        <div class="router-screen" id="router-screen"{% if station %} tabindex="-1"{% endif %}>
+          <div class="router-fallback" aria-hidden="true"><span></span></div>
+          {% if station %}<canvas id="router-network" aria-hidden="true"></canvas>{% endif %}
+          {% for node in channels %}
+            <button type="button" class="route-node" data-route="{{ loop.index0 }}" style="--lane-y: {{ node.position }}%; --node-color: {{ node.color }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" disabled>
+              <span class="route-icon" aria-hidden="true">{{ node.symbol }}</span>
+              <span><strong>{{ node.title }}</strong><small>{{ node.subtitle }}</small></span>
+              <kbd aria-hidden="true">{{ loop.index }}</kbd>
+            </button>
+          {% endfor %}
+        </div>
+
+        {% if station %}
+          <div class="router-console">
+            <div class="incoming" id="incoming" hidden><span>К развилке</span><strong id="incoming-packet"></strong></div>
+            <div class="router-controls">
+              <button type="button" class="button primary" id="router-start" disabled>Начать челлендж <span aria-hidden="true">↗</span></button>
+              <span id="router-status" class="router-status" role="status">{% if tcp_mode %}Выбирай уровень кнопкой или клавишами 1–4.{% else %}Выбирай узел кнопкой или клавишами 1, 2, 3.{% endif %}</span>
+            </div>
+            <section class="router-result" id="router-result" aria-labelledby="router-result-title" hidden>
+              <h3 id="router-result-title" tabindex="-1">Маршрут завершён</h3>
+              <p id="router-summary"></p>
+              <ul id="router-breakdown"></ul>
+            </section>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+    {% if tcp_mode %}
+      <details class="router-guide">
+        <summary>Подсказка по уровням TCP/IP</summary>
+        <div class="router-guide-grid">
+          {% for node in channels %}
+            <section>
+              <h2>{{ loop.index }}. {{ node.title }}</h2>
+              <dl>
+                {% for example in node.examples %}
+                  <dt>{{ example.name }}</dt>
+                  <dd>{{ example.hint }}</dd>
+                {% endfor %}
+              </dl>
+            </section>
+          {% endfor %}
+        </div>
+        <p>В четырёхуровневой модели TCP/IP ARP относится к канальному уровню. <a href="https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2">RFC 1122</a></p>
+        <p>Уровень VPN зависит от технологии. IPsec защищает трафик на сетевом уровне, а OpenVPN в режиме TAP туннелирует кадры канального уровня. <a href="https://www.rfc-editor.org/rfc/rfc4301.html">RFC 4301</a> · <a href="https://community.openvpn.net/Pages/BridgingAndRouting">OpenVPN</a></p>
+      </details>
+    {% endif %}
+  </main>
+
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Проложи маршрут</span></footer>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141817">
+  <title>Линия связи — zyabel.</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
+  <script src="{{ url_for('static', filename='magic.js') }}" defer></script>
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel. — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="plain-link" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap" id="station"{% if station %} data-station='{{ station | tojson }}'{% endif %}>
+    <div class="layout">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> СПбГУ · Санкт-Петербург</p>
+        <h1 id="page-title">Линия <span>связи</span></h1>
+        {% for message in get_flashed_messages() %}
+          <p class="notice" role="alert">{{ message }}</p>
+        {% endfor %}
+
+        {% if station %}
+          <div class="intro-text">
+            <p class="greeting">На связи {{ station.name }}. Позывной <strong id="callsign"></strong>.</p>
+            <p>Проведите свой пакет через три моих проекта. В пункте приёма вас ждёт открытка с пройденным маршрутом.</p>
+          </div>
+          <div class="control" id="control">
+            <p class="control-label" id="step"></p>
+            <p class="clue" id="clue" aria-live="polite"></p>
+          </div>
+          <noscript><p class="notice">Включите JavaScript, чтобы отправить пакет по сети.</p></noscript>
+        {% else %}
+          <div class="intro-text">
+            <p>Я соединил три своих проекта в одну сеть. Войдите, чтобы получить позывной и провести свой пакет по её узлам.</p>
+          </div>
+          <div class="actions">
+            {% if oauth_ready %}
+              <a class="button primary" href="{{ url_for('yandex_login') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span class="arrow" aria-hidden="true">↗</span></a>
+            {% else %}
+              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+            {% endif %}
+            {% if demo_enabled %}
+              <form method="post" action="{{ url_for('demo') }}">
+                <input type="hidden" name="token" value="{{ form_token }}">
+                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span class="arrow" aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="board" aria-labelledby="board-title">
+        <header class="board-header">
+          <h2 id="board-title">Карта сети</h2>
+          <span class="connection" id="connection"><span class="status-light" aria-hidden="true"></span>{% if station and station.demo %}Демосвязь{% elif station %}Связь установлена{% else %}Ожидание входа{% endif %}</span>
+        </header>
+        <div class="map" id="map">
+          <canvas id="network" aria-hidden="true"></canvas>
+          <div class="map-origin" aria-hidden="true">САНКТ-ПЕТЕРБУРГ<br>59.94° N · 30.31° E</div>
+          <div class="node endpoint" data-node="source" aria-hidden="true"><span class="pad">↗</span><span class="node-label">Передача</span></div>
+          <button class="node" type="button" data-node="disk" disabled><span class="pad">/dev</span><span class="node-label">Linux</span></button>
+          <button class="node" type="button" data-node="weather" disabled><span class="pad"><span class="sun" aria-hidden="true">☼</span></span><span class="node-label">Android</span></button>
+          <button class="node" type="button" data-node="risc" disabled><span class="pad">RV</span><span class="node-label">RISC-V</span></button>
+          <div class="node endpoint" data-node="target" aria-hidden="true"><span class="pad">◎</span><span class="node-label">Приём</span></div>
+          <span class="map-mark" aria-hidden="true">ZYB / SPB</span>
+        </div>
+        <div class="board-footer">
+          <span id="map-state" role="status">{% if station %}Выберите узел по подсказке{% else %}● Пакет ждёт отправки{% endif %}</span>
+          <span class="hop-count" id="hop-count" aria-label="Пройдено узлов">0 / 3</span>
+        </div>
+      </section>
+    </div>
+
+    {% if station %}
+      <section class="delivery" id="delivery" hidden aria-labelledby="delivery-title">
+        <div class="delivery-copy">
+          <h2 id="delivery-title" tabindex="-1">Пакет доставлен</h2>
+          <p>Открытка из Петербурга с вашим позывным и следом пакета. Её можно сохранить как PNG.</p>
+          <div class="delivery-actions">
+            <a class="button primary" id="download" download>Скачать открытку <span aria-hidden="true">↓</span></a>
+            <button type="button" class="plain-link" id="replay">Отправить ещё раз</button>
+          </div>
+        </div>
+        <canvas id="postcard" width="1200" height="760" role="img" aria-label="Открытка с позывным и маршрутом пакета"></canvas>
+      </section>
+    {% endif %}
+  </main>
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Линия связи / zyabel.</span></footer>
+</body>
+</html>

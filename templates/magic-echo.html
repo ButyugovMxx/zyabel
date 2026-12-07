@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#181719">
+  <title>Эхо из ядра — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='echo.css') }}">
+  <script src="{{ url_for('static', filename='echo.js') }}" defer></script>
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="wordmark" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="text-button" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="text-button back" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap layout" id="echo-game"{% if station %} data-station='{{ station | tojson }}'{% endif %}>
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">Эхо<br> <span>из ядра</span></h1>
+      {% for message in get_flashed_messages() %}
+        <p class="notice" role="alert">{{ message }}</p>
+      {% endfor %}
+      {% if station %}
+        <p class="intro-copy"><strong>{{ station.name }}, шлюзы открываются, пока кто-то стоит на площадке.</strong> Запиши свой маршрут, и эхо повторит его, пока ты идёшь дальше.</p>
+        <p class="operator"><span id="callsign"></span>{% if station.demo %} <span>· Деморежим</span>{% endif %}</p>
+      {% else %}
+        <p class="intro-copy">На испытательном стенде некому удержать двери. Запиши свои ходы, вернись к старту и пройди дальше вместе со своим эхо.</p>
+        <div class="login">
+          {% if oauth_ready %}
+            <a class="button primary" href="{{ url_for('yandex_login') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+          {% else %}
+            <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+          {% endif %}
+          {% if demo_enabled %}
+            <form method="post" action="{{ url_for('demo') }}">
+              <input type="hidden" name="token" value="{{ form_token }}">
+              <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="monitor" aria-labelledby="level-title">
+      <header class="monitor-top">
+        <h2 id="level-title">Шлюз</h2>
+        <span class="monitor-counter" id="progress"><span class="led" aria-hidden="true"></span>{% if station %}Уровень 1 / 2{% else %}Ожидание входа{% endif %}</span>
+      </header>
+      <div class="monitor-main">
+        <div class="grid" id="echo-board" role="img" aria-label="Поле головоломки{% if station %}. Управление стрелками{% endif %}"{% if station %} tabindex="0"{% endif %}></div>
+      </div>
+      <footer class="monitor-bottom">
+        <span id="turn-counter">{% if station %}Шаг 0 / 8{% else %}Испытательный стенд{% endif %}</span>
+        {% if station %}
+          <ol class="timeline" id="timeline" aria-hidden="true"></ol>
+          <span id="echo-count">Эхо 0 / 1</span>
+        {% endif %}
+      </footer>
+    </section>
+
+    {% if station %}
+      <section class="controls" aria-label="Управление игрой">
+        <div class="mission">
+          <p class="objective" id="objective">Поставь себя и эхо на площадки А и Б одновременно.</p>
+          <p id="feedback" class="feedback" role="status">Начни с площадки А и запиши маршрут.</p>
+        </div>
+        <div class="dashboard">
+          <div class="dpad" role="group" aria-label="Ходы">
+            <button type="button" class="dpad-key dpad-up" data-move="ArrowUp" aria-label="Вверх">↑</button>
+            <button type="button" class="dpad-key dpad-left" data-move="ArrowLeft" aria-label="Влево">←</button>
+            <button type="button" class="dpad-key dpad-wait" data-move="Space" aria-label="Ждать один ход">·</button>
+            <button type="button" class="dpad-key dpad-right" data-move="ArrowRight" aria-label="Вправо">→</button>
+            <button type="button" class="dpad-key dpad-down" data-move="ArrowDown" aria-label="Вниз">↓</button>
+          </div>
+          <div class="game-actions">
+            <button class="button primary" id="record" type="button" disabled><span class="record-dot" aria-hidden="true"></span> Записать эхо</button>
+            <button class="button primary" id="next-level" type="button" hidden>Дальше <span aria-hidden="true">↗</span></button>
+            <button class="text-button" id="rewind" type="button" disabled>Сбросить попытку</button>
+            <button class="text-button" id="reset-level" type="button" hidden>Стереть эхо</button>
+          </div>
+        </div>
+        <p class="key-help"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> ход <span aria-hidden="true">·</span> <kbd>Пробел</kbd> пауза</p>
+        <noscript><p class="notice">Включи JavaScript, чтобы сыграть.</p></noscript>
+      </section>
+
+      <section class="result" id="result" hidden aria-labelledby="result-title">
+        <div class="result-copy">
+          <h2 id="result-title" tabindex="-1">Сигнал собран</h2>
+          <p id="result-text"></p>
+          <div class="result-actions">
+            <button class="button primary" id="play-sound" type="button">Прослушать эхо <span aria-hidden="true">♪</span></button>
+            <button class="text-button" id="play-again" type="button">Сыграть ещё раз</button>
+          </div>
+        </div>
+        <div class="waveform" id="waveform" aria-hidden="true"></div>
+      </section>
+    {% endif %}
+  </main>
+
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Эхо из ядра / zyabel</span></footer>
+</body>
+</html>

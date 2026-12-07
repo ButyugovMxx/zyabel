@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141817">
+  <title>Линия связи — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='packet.css') }}">
+  {% if station %}<script src="{{ url_for('static', filename='packet.js') }}" defer></script>{% endif %}
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="plain-link" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap packet-game" id="packet-game"{% if station %} data-station='{{ station | tojson }}'{% endif %}>
+    <div class="layout">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> Передача из Петербурга</p>
+        <h1 id="page-title">Линия <span>связи</span></h1>
+        {% for message in get_flashed_messages() %}
+          <p class="notice" role="alert">{{ message }}</p>
+        {% endfor %}
+        {% if station %}
+          <div class="intro-text">
+            <p class="greeting">{{ station.name }}, у тебя входящее сообщение.</p>
+            <p>Поймай по пакету на трёх линиях. Нажимай, когда светящаяся точка входит в рамку.</p>
+          </div>
+          <p class="operator"><span id="callsign"></span>{% if station.demo %} <span>· Деморежим</span>{% endif %}</p>
+          <noscript><p class="notice">Включи JavaScript, чтобы поймать пакеты.</p></noscript>
+        {% else %}
+          <div class="intro-text">
+            <p>Я отправил тебе сообщение через три своих проекта. Поймай светящийся пакет на каждой линии, чтобы прочитать его целиком.</p>
+          </div>
+          <div class="actions">
+            {% if oauth_ready %}
+              <a class="button primary" href="{{ url_for('yandex_login') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+            {% else %}
+              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+            {% endif %}
+            {% if demo_enabled %}
+              <form method="post" action="{{ url_for('demo') }}">
+                <input type="hidden" name="token" value="{{ form_token }}">
+                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="board packet-board" aria-labelledby="board-title">
+        <header class="board-header">
+          <h2 id="board-title">Приёмник</h2>
+          <span class="connection"><span class="status-light" aria-hidden="true"></span><span id="connection-text">{% if station and station.demo %}Демосвязь{% elif station %}На связи{% else %}Ожидание входа{% endif %}</span></span>
+        </header>
+
+        <ol class="lanes">
+          {% for line in [
+            ('linux', '/dev', 'Linux', 'Блочное устройство', '61%'),
+            ('android', '☼', 'Android', 'Прогноз погоды', '72%'),
+            ('riscv', 'RV', 'RISC-V', 'Перенос библиотеки', '52%')
+          ] %}
+            <li class="lane{% if loop.first %} active{% endif %}" data-line="{{ line[0] }}" style="--target: {{ line[4] }}">
+              <div class="lane-label">
+                <span class="chip" aria-hidden="true">{{ line[1] }}</span>
+                <span><strong>{{ line[2] }}</strong><small>{{ line[3] }}</small></span>
+              </div>
+              <button class="track" type="button" aria-label="Поймать пакет на линии {{ line[2] }}" tabindex="-1" disabled>
+                <span class="wire" aria-hidden="true"><span class="catch-zone"></span><span class="pulse"></span></span>
+              </button>
+              <span class="lane-score" aria-label="Пакет ещё не пойман">—</span>
+            </li>
+          {% endfor %}
+        </ol>
+
+        {% if station %}
+          <div class="packet-controls">
+            <button type="button" class="button primary" id="catch-packet" disabled>Поймать пакет</button>
+            <button type="button" class="button primary" id="replay" hidden>Ещё раз</button>
+            <span class="keyboard-hint" id="key-hint"><kbd>Пробел</kbd></span>
+            <span id="packet-status" class="packet-status" role="status">Линия Linux готова к приёму.</span>
+          </div>
+        {% endif %}
+
+        <div class="packet-message">
+          <h3 id="message-title" tabindex="-1">Входящее сообщение</h3>
+          <div class="message-lines" id="message-lines">
+            <p><span class="redacted" aria-hidden="true"></span><span class="visually-hidden">Первый фрагмент закрыт</span></p>
+            <p><span class="redacted" aria-hidden="true"></span><span class="visually-hidden">Второй фрагмент закрыт</span></p>
+            <p><span class="redacted" aria-hidden="true"></span><span class="visually-hidden">Третий фрагмент закрыт</span></p>
+          </div>
+        </div>
+
+        <footer class="board-footer packet-footer">
+          <span id="total-score">Точность —</span>
+          <span id="record-score" hidden></span>
+          <span class="hop-count" id="packet-count" aria-label="Поймано пакетов">0 / 3</span>
+        </footer>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Линия связи</span></footer>
+</body>
+</html>

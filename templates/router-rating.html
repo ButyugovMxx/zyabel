@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141817">
+  <title>Рейтинг · Проложи маршрут — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='router.css', version='rating') }}">
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="plain-link" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap router-game router-rating">
+    <nav class="router-modes" aria-label="Челлендж">
+      <a href="{{ url_for('magic') }}">Челлендж</a>
+      <a href="{{ url_for('rating') }}" aria-current="page">Рейтинг</a>
+    </nav>
+    <h1>Рейтинг</h1>
+    {% for message in get_flashed_messages() %}
+      <p class="notice" role="alert">{{ message }}</p>
+    {% endfor %}
+    <p class="router-rating-copy">Чем меньше ошибок, тем выше место. У каждого игрока учитывается лучший завершённый раунд. При равном счёте место общее.</p>
+
+    {% if station and not station.demo %}
+      <section class="board router-rating-board" aria-labelledby="rating-title">
+        <header class="board-header"><h2 id="rating-title">Таблица игроков</h2></header>
+        {% if entries %}
+          <table class="router-rating-table">
+            <thead><tr><th scope="col">Место</th><th scope="col">Игрок</th><th scope="col">Ошибки</th></tr></thead>
+            <tbody>
+              {% for entry in entries %}
+                {% set own = entry.account == station.signature %}
+                <tr{% if own %} class="router-rating-own"{% endif %}>
+                  <td>{{ entry.position }}</td>
+                  <th scope="row">{{ entry.name }} <small>№{{ entry.account[-4:] }}{% if own %} · Ты{% endif %}</small></th>
+                  <td>{{ entry.errors }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if station.signature not in entries | map(attribute='account') %}
+            <p class="router-rating-note">Заверши раунд, чтобы попасть в рейтинг.</p>
+          {% endif %}
+        {% else %}
+          <p class="router-rating-note">Рейтинг пока пуст. Заверши раунд, чтобы занять первое место.</p>
+        {% endif %}
+      </section>
+      <div class="actions"><a class="button primary" href="{{ url_for('magic') }}">К челленджу <span aria-hidden="true">↗</span></a></div>
+    {% else %}
+      <div class="actions">
+        {% if oauth_ready %}
+          <a class="button primary" href="{{ url_for('yandex_login', next='rating') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+        {% else %}
+          <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </main>
+
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Проложи маршрут</span></footer>
+</body>
+</html>

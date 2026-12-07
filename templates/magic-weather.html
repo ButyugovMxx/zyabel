@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1eee5">
+  <title>Невозможная погода — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='weather.css') }}">
+  {% if station %}<script src="{{ url_for('static', filename='weather.js') }}" defer></script>{% endif %}
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="wordmark" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="text-button" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="text-button" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap exhibit" id="weather-exhibit"{% if station %} data-station='{{ station | tojson }}'{% endif %}>
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">Невозможная<br><em>погода</em></h1>
+      <div class="intro-details">
+        {% for message in get_flashed_messages() %}
+          <p class="notice" role="alert">{{ message }}</p>
+        {% endfor %}
+        {% if station %}
+          <p><strong>{{ station.name }}, сегодня погода зависит от тебя.</strong> Проведи курсором или пальцем по небу и смотри, как оно меняется.</p>
+          {% if station.demo %}<p class="notice">Деморежим</p>{% endif %}
+          <noscript><p class="notice">Включи JavaScript, чтобы изменить погоду и сохранить открытку.</p></noscript>
+        {% else %}
+          <p>Проведи рукой по небу над Петербургом. Включи сияние или заставь дождь падать вверх, а понравившийся кадр сохрани как открытку.</p>
+          <div class="login">
+            {% if oauth_ready %}
+              <a class="button primary" href="{{ url_for('yandex_login') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+            {% else %}
+              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+            {% endif %}
+            {% if demo_enabled %}
+              <form method="post" action="{{ url_for('demo') }}">
+                <input type="hidden" name="token" value="{{ form_token }}">
+                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if station %}
+      <div class="toolbar" id="controls" hidden>
+        <div class="presets" role="group" aria-label="Выбрать погоду">
+          <button type="button" class="preset" data-mode="aurora" aria-pressed="true"><span aria-hidden="true">≈</span> Сияние</button>
+          <button type="button" class="preset" data-mode="rain" aria-pressed="false"><span aria-hidden="true">↑</span> Дождь вверх</button>
+          <button type="button" class="preset" data-mode="stars" aria-pressed="false"><span aria-hidden="true">✦</span> Звездопад</button>
+        </div>
+        <div class="tools">
+          <button type="button" class="text-button" id="pause">Пауза</button>
+          <button type="button" class="button" id="save">Сохранить PNG <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+    {% endif %}
+
+    <figure class="frame">
+      <div class="scene" id="scene">
+        <img id="panorama" src="{{ url_for('static', filename='neva-twilight.webp') }}" width="1536" height="864" alt="Вечерняя панорама Петербурга с Невы" fetchpriority="high">
+        {% if station %}<canvas id="sky" aria-hidden="true"></canvas>{% endif %}
+      </div>
+      <figcaption class="caption">
+        <span>Санкт-Петербург <span class="separator" aria-hidden="true">/</span> Нева</span>
+        {% if station %}
+          <span id="mode-label">Северное сияние</span>
+          <span id="save-status" role="status"></span>
+        {% endif %}
+      </figcaption>
+    </figure>
+  </main>
+
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Невозможная погода</span></footer>
+</body>
+</html>

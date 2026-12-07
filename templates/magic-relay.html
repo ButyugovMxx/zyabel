@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141817">
+  <title>Линия связи — zyabel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='relay.css') }}">
+  {% if station %}<script src="{{ url_for('static', filename='relay.js') }}" defer></script>{% endif %}
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    {% if station %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="token" value="{{ form_token }}">
+        <button class="plain-link" type="submit">Выйти</button>
+      </form>
+    {% endif %}
+    <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
+  </header>
+
+  <main class="wrap relay-game" id="relay-game"{% if station %} data-endpoint="{{ url_for('relay.create') }}" data-invite-base="{{ url_for('magic') }}" data-token="{{ form_token }}" data-station="{{ station.signature }}"{% endif %}{% if receive %} data-receive="{{ receive }}"{% endif %}>
+    <div class="layout">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> Передача из Петербурга</p>
+        <h1 id="page-title">Линия <span>связи</span></h1>
+        {% for message in get_flashed_messages() %}
+          <p class="notice" role="alert">{{ message }}</p>
+        {% endfor %}
+        <div class="intro-text">
+          {% if receive %}
+            <p>Тебя пригласили принять пакет. Когда откроешь сообщение, отправитель увидит подтверждение на своём экране.</p>
+          {% else %}
+            <p>Передай пакет с этого экрана на другой. Получатель откроет сообщение, а на твоём экране сразу появится подтверждение.</p>
+          {% endif %}
+        </div>
+
+        {% if station %}
+          {% if station.demo %}<p class="relay-demo">Демосвязь</p>{% endif %}
+          {% if not receive %}
+            <a class="plain-link" href="{{ url_for('magic', solo=1) }}">Сыграть на одном экране <span aria-hidden="true">↗</span></a>
+          {% endif %}
+          <noscript><p class="notice">Включи JavaScript для передачи пакета.</p></noscript>
+        {% else %}
+          <div class="actions">
+            {% if oauth_ready %}
+              <a class="button primary" href="{{ url_for('yandex_login', receive=receive) }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
+            {% else %}
+              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
+            {% endif %}
+            {% if demo_enabled %}
+              <form method="post" action="{{ url_for('demo') }}">
+                <input type="hidden" name="token" value="{{ form_token }}">
+                {% if receive %}<input type="hidden" name="receive" value="{{ receive }}">{% endif %}
+                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="board relay-board" id="relay-board" data-phase="idle" aria-labelledby="board-title">
+        <header class="board-header">
+          <h2 id="board-title">{% if receive %}Приёмник{% else %}Передатчик{% endif %}</h2>
+          <span class="connection"><span class="status-light" aria-hidden="true"></span><span id="phase-label">{% if station %}Ожидание соединения{% else %}Ожидание входа{% endif %}</span></span>
+        </header>
+
+        <div class="relay-map">
+          <div class="relay-wire" aria-hidden="true"><span></span></div>
+          <div class="device sender">
+            <span class="terminal" aria-hidden="true">↗</span>
+            <strong>Отправитель</strong>
+            <span id="sender-name">{% if station and not receive %}{{ station.name }}{% else %}—{% endif %}</span>
+          </div>
+          <div class="device receiver">
+            <span class="terminal" aria-hidden="true">◎</span>
+            <strong>Получатель</strong>
+            <span id="receiver-name">{% if station and receive %}{{ station.name }}{% else %}—{% endif %}</span>
+          </div>
+        </div>
+
+        {% if station %}
+          <div class="relay-console">
+            <p class="relay-status" id="relay-status" role="status">{% if receive %}Подключаем этот экран…{% else %}Открой линию и подключи второй экран.{% endif %}</p>
+            {% if receive %}
+              <button type="button" class="button primary" id="accept-packet" hidden>Принять пакет <span aria-hidden="true">↓</span></button>
+              <a class="plain-link" href="{{ url_for('magic') }}">Открыть свою линию ↗</a>
+            {% else %}
+              <button type="button" class="button primary" id="create-line" disabled>Открыть линию <span aria-hidden="true">↗</span></button>
+              <div class="invite" id="invite" hidden>
+                <img id="invite-qr" width="118" height="118" alt="QR-код приглашения на второй экран">
+                <div>
+                  <p>Отсканируй QR-код телефоном или открой вторую вкладку.</p>
+                  <a class="button" id="second-tab" target="_blank" rel="noopener">Открыть вторую вкладку ↗</a>
+                  <button type="button" class="plain-link" id="copy-invite">Копировать ссылку</button>
+                  <input id="invite-url" aria-label="Ссылка на приёмник" readonly hidden>
+                </div>
+              </div>
+              <form id="send-packet" class="send-packet" hidden>
+                <label for="message">Сообщение</label>
+                <input id="message" name="message" type="text" maxlength="160" value="Петербург на связи!" required>
+                <button class="button primary" type="submit">Отправить пакет <span aria-hidden="true">↗</span></button>
+              </form>
+            {% endif %}
+            <div class="receipt" id="receipt" hidden>
+              <h3 id="receipt-title" tabindex="-1">Пакет принят</h3>
+              <p id="receipt-message"></p>
+            </div>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Линия связи</span></footer>
+</body>
+</html>
