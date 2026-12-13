@@ -45,20 +45,14 @@
   filter: brightness(.8);
   animation-delay: -.025s;
 }
-.flying-bird:not([data-flying]) .flying-bird-art { animation: bird-perch 3.2s ease-in-out infinite; }
 @keyframes bird-wingbeat {
   0%, 100% { transform: rotate(-76deg) scale(.9, .92); }
   25% { transform: rotate(-25deg) scale(1, 1); }
   54% { transform: rotate(51deg) scale(.88, .78); }
   77% { transform: rotate(-14deg) scale(.68, .68); }
 }
-@keyframes bird-perch {
-  0%, 80%, 100% { transform: scaleX(var(--bird-direction, 1)) translateY(0); }
-  87% { transform: scaleX(var(--bird-direction, 1)) translateY(-4px) rotate(3deg); }
-}
 .flying-bird:focus-visible { outline: 2px solid #ad356f; outline-offset: 3px; border-radius: 12px; }
 @media (max-width: 600px) { .flying-bird { width: 76px; height: 65px; } }
 @media (prefers-reduced-motion: reduce) {
-  .flying-bird .flying-bird-art { animation: none !important; }
   .flying-bird[data-flying] .flying-bird-wing { display: none; }
 }
