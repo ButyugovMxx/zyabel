@@ -69,9 +69,6 @@
 .arcade-start:disabled { opacity: .6; cursor: default; }
 .arcade-actions { margin-inline-start: auto; text-align: end; }
 .arcade-actions .arcade-start { min-width: 90px; }
-.arcade-action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
-.arcade-sign-in { gap: 7px; background: #e6f3ff; border-color: #89b3df; }
-.arcade-sign-in:hover { background: var(--blue); border-color: #4a77a4; }
 .arcade-quota { margin: 6px 0 0; color: var(--muted); font: 11px/1.35 var(--mono); text-align: end; }
 .arcade-meter { height: 3px; background: #dddff1; }
 .arcade-meter span { display: block; height: 100%; background: linear-gradient(90deg, #459bdc, #c9439b); transform-origin: left center; }

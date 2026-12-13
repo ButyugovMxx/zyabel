@@ -86,10 +86,13 @@ def create_app():
     @app.get("/magic")
     def magic():
         station = session.get("station")
+        ranked_player = station and not station["demo"]
+        if request.args.get("login") == "1":
+            return redirect(url_for("yandex_login" if oauth_ready and not ranked_player else "magic"))
         return render_template(
-            "magic.html", channels=TCP_IP_CHANNELS, ranked_player=station and not station["demo"],
+            "magic.html", channels=TCP_IP_CHANNELS, ranked_player=ranked_player,
             distractors=TCP_IP_DISTRACTORS, distractor_slots=TCP_IP_DISTRACTOR_SLOTS,
-            oauth_ready=oauth_ready, form_token=current_form_token(),
+            form_token=current_form_token(),
             round_ms=MINUTE_ROUND_MS, card_min_ms=TIMED_CARD_MIN_MS,
             attempt_limit=MINUTE_ATTEMPT_LIMIT,
         )
