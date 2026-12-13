@@ -2,9 +2,9 @@
 
 const board = document.querySelector("#arcade-board");
 const field = document.querySelector("#arcade-field");
+const dropZone = document.querySelector("#arcade-drop-zone");
 const basketRow = document.querySelector("#arcade-baskets");
 const baskets = [...basketRow.querySelectorAll("button")];
-const lanes = [...field.querySelectorAll(".arcade-lanes span")];
 const controls = [...document.querySelectorAll("#arcade-controls button")];
 const channels = JSON.parse(board.closest("main").dataset.channels);
 const terms = channels.flatMap((channel, route) => channel.examples.map((example) => ({ ...example, route })));
@@ -22,6 +22,8 @@ const resultTitle = document.querySelector("#arcade-result-title");
 const summary = document.querySelector("#arcade-summary");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const milestones = { move: 5, speed: 10 };
+const heldDirections = new Map();
+const horizontalKeys = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
 
 let phase = "idle";
 let phaseStart = 0;
@@ -29,7 +31,14 @@ let phaseDuration = 1;
 let frame = 0;
 let pausedAt = null;
 let order = baskets.map((_, route) => route);
-let selected = 1;
+let position = .5;
+let targetPosition = .5;
+let halfWidth = 0;
+let basketBounds = [];
+let aimedRoute;
+let lastMotion = 0;
+let drop;
+let landing;
 let deck = [];
 let term;
 let score = 0;
@@ -38,7 +47,6 @@ let streak = 0;
 let bestStreak = 0;
 let wave = 1;
 let speed = 0;
-let dropFrom = 0;
 
 function shuffle(items) {
   const shuffled = [...items];
@@ -67,23 +75,63 @@ function updateStats() {
   waveLabel.textContent = wave;
 }
 
-function selectLane(lane, announce = false) {
-  selected = lane;
-  packet.style.setProperty("--lane", lane);
-  lanes.forEach((element, index) => {
-    const active = lane === index;
-    element.classList.toggle("is-active", active);
-    baskets[order[index]].setAttribute("aria-pressed", String(active));
+function measureLayout() {
+  const zone = dropZone.getBoundingClientRect();
+  if (!zone.width) return;
+  if (!packet.hidden) halfWidth = packet.offsetWidth / (2 * zone.width);
+  basketBounds = baskets.map((basket) => {
+    const bounds = basket.getBoundingClientRect();
+    const left = (bounds.left - zone.left) / zone.width;
+    const right = (bounds.right - zone.left) / zone.width;
+    return { left, right, center: (left + right) / 2 };
   });
-  if (announce) announcement.textContent = channels[order[lane]].title + " уровень";
+}
+
+function basketAt(x) {
+  // A card can touch two rims. The basket beneath more of the card catches it.
+  let bestOverlap = 0;
+  let destination;
+  basketBounds.forEach(({ left, right }, route) => {
+    const overlap = Math.min(x + halfWidth, right) - Math.max(x - halfWidth, left);
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      destination = route;
+    }
+  });
+  return destination;
+}
+
+function highlightBasket(route) {
+  if (aimedRoute === route) return false;
+  baskets[aimedRoute]?.removeAttribute("data-aimed");
+  baskets[route]?.setAttribute("data-aimed", "");
+  aimedRoute = route;
+  return true;
+}
+
+function steer(now) {
+  const seconds = Math.min(.05, Math.max(0, (now - lastMotion) / 1000));
+  lastMotion = now;
+  let direction = 0;
+  heldDirections.forEach((value) => { direction += value; });
+  targetPosition = Math.max(halfWidth, Math.min(1 - halfWidth, targetPosition + Math.sign(direction) * .9 * seconds));
+  position += (targetPosition - position) * (1 - Math.exp(-23 * seconds));
+  position = Math.max(halfWidth, Math.min(1 - halfWidth, position));
+  const route = basketAt(position);
+  if (highlightBasket(route) && route !== undefined) {
+    announcement.textContent = "Под карточкой " + channels[route].title.toLowerCase() + " уровень.";
+  }
 }
 
 function clearArrival() {
   baskets.forEach((basket) => { delete basket.dataset.arrival; });
 }
 
-function renderFall(progress) {
+function renderFall(progress, sink = 0) {
+  packet.style.setProperty("--x", position * 100 + "%");
   packet.style.setProperty("--fall", progress * 100 + "%");
+  packet.style.setProperty("--sink", sink * 30 + "px");
+  packet.style.opacity = String(1 - sink * sink);
   meter.style.transform = "scaleX(" + (1 - progress) + ")";
 }
 
@@ -92,8 +140,13 @@ function spawn(now) {
   clearArrival();
   packet.textContent = term.name;
   packet.hidden = false;
+  position = targetPosition = .5;
+  lastMotion = now;
+  measureLayout();
   renderFall(0);
-  announcement.textContent = term.name + ". Выбран " + channels[order[selected]].title.toLowerCase() + " уровень.";
+  const route = basketAt(position);
+  highlightBasket(route);
+  announcement.textContent = term.name + (route === undefined ? "." : ". Под карточкой " + channels[route].title.toLowerCase() + " уровень.");
   setPhase("falling", now, 2900 - speed * 420);
 }
 
@@ -126,7 +179,6 @@ function moveBaskets(now) {
   order = order.slice(shift).concat(order.slice(0, shift));
   basketRow.append(...order.map((route) => baskets[route]));
   focusedBasket?.focus({ preventScroll: true });
-  selectLane(selected);
   setPhase("shuffle", now, 560);
 
   if (!reduceMotion.matches) {
@@ -142,13 +194,27 @@ function moveBaskets(now) {
   say(faster ? "Корзинки поменялись местами. Поток ускорился!" : "Корзинки поменялись местами.", "event");
 }
 
-function land(now) {
-  const destination = order[selected];
+function beginLanding(now) {
+  const route = basketAt(position);
+  const bounds = basketBounds[route];
+  // A card that clips a rim slides inside before it disappears behind the basket.
+  const to = bounds ? Math.max(bounds.left + halfWidth, Math.min(bounds.right - halfWidth, position)) : position;
+  landing = { route, from: position, to };
+  highlightBasket(undefined);
+  renderFall(1);
+  if (reduceMotion.matches) {
+    finishLanding(now);
+    return;
+  }
+  setPhase("landing", now, 180);
+}
+
+function finishLanding(now) {
+  const destination = landing.route;
   const hit = destination === term.route;
   const correct = channels[term.route];
   packet.hidden = true;
-  renderFall(1);
-  baskets[destination].dataset.arrival = hit ? "hit" : "miss";
+  if (destination !== undefined) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
 
   if (hit) {
     score += 1;
@@ -169,11 +235,17 @@ function land(now) {
 function tick(now) {
   const progress = Math.min(1, Math.max(0, (now - phaseStart) / phaseDuration));
   if (phase === "falling") {
+    steer(now);
     renderFall(progress);
-    if (progress === 1) land(now);
+    if (progress === 1) beginLanding(now);
   } else if (phase === "dropping") {
-    renderFall(dropFrom + (1 - dropFrom) * progress);
-    if (progress === 1) land(now);
+    position = drop.from + (drop.to - drop.from) * (1 - (1 - progress) ** 3);
+    renderFall(drop.height + (1 - drop.height) * progress ** 1.35);
+    if (progress === 1) beginLanding(now);
+  } else if (phase === "landing") {
+    position = landing.from + (landing.to - landing.from) * (1 - (1 - progress) ** 2);
+    renderFall(1, progress);
+    if (progress === 1) finishLanding(now);
   } else if (progress === 1) {
     if (phase === "feedback" && streak > 0 && streak % milestones.move === 0) moveBaskets(now);
     else if (phase === "encapsulation") nextWave(now);
@@ -182,27 +254,33 @@ function tick(now) {
   frame = requestAnimationFrame(tick);
 }
 
-function act(action, lane) {
+function dropPacket(route) {
   if (phase !== "falling" || pausedAt !== null) return;
   const now = performance.now();
-  const progress = (now - phaseStart) / phaseDuration;
-  if (progress >= 1) {
-    land(now);
+  const height = Math.max(0, (now - phaseStart) / phaseDuration);
+  steer(now);
+  if (height >= 1) {
+    beginLanding(now);
     return;
   }
-  if (action === "left" || action === "right") {
-    const offset = action === "left" ? -1 : 1;
-    const next = Math.max(0, Math.min(order.length - 1, selected + offset));
-    if (next !== selected) selectLane(next, true);
-    return;
-  }
-  if (lane !== undefined) selectLane(lane);
+  const to = basketBounds[route]?.center ?? position;
   if (reduceMotion.matches) {
-    land(now);
+    position = to;
+    beginLanding(now);
     return;
   }
-  dropFrom = progress;
-  setPhase("dropping", now, 130);
+  drop = { from: position, to, height };
+  setPhase("dropping", now, route === undefined ? 145 : 230);
+}
+
+function nudge(direction) {
+  if (phase === "falling" && pausedAt === null) targetPosition += direction * .045;
+}
+
+function pressDirection(id, direction) {
+  if (heldDirections.has(id)) return;
+  heldDirections.set(id, direction);
+  nudge(direction);
 }
 
 function setControls(enabled) {
@@ -212,7 +290,7 @@ function setControls(enabled) {
 function start() {
   order = baskets.map((_, route) => route);
   basketRow.append(...baskets);
-  selectLane(1);
+  heldDirections.clear();
   score = 0;
   misses = 0;
   streak = 0;
@@ -224,7 +302,7 @@ function start() {
   setControls(true);
   updateStats();
   startButton.textContent = "Завершить";
-  say("← → выбирают корзинку, ↓ сбрасывает термин. Можно нажать на саму корзинку.");
+  say("Удерживай ← или →, чтобы двигаться. ↓ ускоряет падение.");
   field.focus({ preventScroll: true });
   if (matchMedia("(max-width: 700px)").matches) board.scrollIntoView({ block: "start" });
   const now = performance.now();
@@ -238,6 +316,8 @@ function finish() {
   pausedAt = null;
   setPhase("done", performance.now());
   setControls(false);
+  heldDirections.clear();
+  highlightBasket(undefined);
   clearArrival();
   packet.hidden = true;
   encapsulation.hidden = true;
@@ -256,31 +336,48 @@ startButton.addEventListener("click", () => {
 });
 
 baskets.forEach((basket, route) => basket.addEventListener("click", () => {
-  act("drop", order.indexOf(route));
+  dropPacket(route);
 }));
 
-["left", "drop", "right"].forEach((action, index) => {
-  controls[index].addEventListener("click", () => act(action));
+[[controls[0], -1], [controls[2], 1]].forEach(([button, direction]) => {
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    pressDirection(event.pointerId, direction);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => {
+    button.addEventListener(type, (event) => heldDirections.delete(event.pointerId));
+  });
+  button.addEventListener("click", (event) => {
+    if (event.detail === 0) nudge(direction);
+  });
 });
+controls[1].addEventListener("click", () => dropPacket());
 
-const keyActions = new Map([["ArrowLeft", "left"], ["ArrowRight", "right"], ["ArrowDown", "drop"]]);
 board.addEventListener("keydown", (event) => {
-  const action = keyActions.get(event.key);
-  if (!action || phase === "idle" || phase === "done" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const direction = horizontalKeys.get(event.key);
+  if ((!direction && event.key !== "ArrowDown") || phase === "idle" || phase === "done" ||
+      event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
-  if (action !== "drop" || !event.repeat) act(action);
+  if (direction) pressDirection(event.key, direction);
+  else if (!event.repeat) dropPacket();
 });
+document.addEventListener("keyup", (event) => heldDirections.delete(event.key));
+window.addEventListener("blur", () => heldDirections.clear());
 
 document.addEventListener("visibilitychange", () => {
   if (phase === "idle" || phase === "done") return;
   if (document.hidden) {
     pausedAt = performance.now();
     cancelAnimationFrame(frame);
+    heldDirections.clear();
   } else if (pausedAt !== null) {
-    phaseStart += performance.now() - pausedAt;
+    lastMotion = performance.now();
+    phaseStart += lastMotion - pausedAt;
     pausedAt = null;
     frame = requestAnimationFrame(tick);
   }
 });
 
+new ResizeObserver(measureLayout).observe(dropZone);
 startButton.disabled = false;

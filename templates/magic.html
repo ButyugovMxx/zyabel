@@ -7,8 +7,8 @@
   <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css') }}">
-  <script src="{{ url_for('static', filename='tcp-ip-arcade.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='free-movement') }}">
+  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='free-movement') }}" defer></script>
 </head>
 <body class="arcade-page">
   <header class="topbar wrap">
@@ -41,16 +41,12 @@
 
       <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions arcade-keys">
         <div class="arcade-playfield">
-          <div class="arcade-drop-zone">
-            <div class="arcade-lanes" aria-hidden="true">
-              {% for node in channels %}<span></span>{% endfor %}
-            </div>
+          <div class="arcade-drop-zone" id="arcade-drop-zone">
             <span class="arcade-packet" id="arcade-packet" aria-hidden="true">DNS</span>
           </div>
           <div class="arcade-baskets" id="arcade-baskets">
             {% for node in channels %}
-              <button type="button" class="arcade-basket" style="--basket-color: {{ node.color }}" aria-pressed="false" disabled>
-                <span class="arcade-basket-rim" aria-hidden="true"><span></span></span>
+              <button type="button" class="arcade-basket" style="--basket-color: {{ node.color }}" disabled>
                 <strong>{{ node.title }}</strong>
               </button>
             {% endfor %}
@@ -73,13 +69,13 @@
       </div>
 
       <div class="arcade-console">
-        <p class="arcade-feedback" id="arcade-feedback" role="status">Выбери корзинку и успей сбросить термин.</p>
+        <p class="arcade-feedback" id="arcade-feedback" role="status">Удерживай ← или →, чтобы направить карточку к корзинке.</p>
         <div class="arcade-controls" role="group" aria-label="Управление карточкой" id="arcade-controls">
           <button type="button" aria-label="Влево" disabled>←</button>
           <button type="button" aria-label="Сбросить" disabled>↓</button>
           <button type="button" aria-label="Вправо" disabled>→</button>
         </div>
-        <span class="arcade-visually-hidden" id="arcade-keys">Стрелки влево и вправо выбирают корзинку. Стрелка вниз сразу сбрасывает термин. Нажатие на корзинку тоже сбрасывает термин.</span>
+        <span class="arcade-visually-hidden" id="arcade-keys">Удерживай стрелки влево и вправо, чтобы двигать карточку. Стрелка вниз ускоряет падение. Нажатие на корзинку направляет карточку прямо в неё.</span>
         <span class="arcade-visually-hidden" id="arcade-announcement" aria-live="polite"></span>
       </div>
       <noscript><p class="arcade-feedback">Включи JavaScript, чтобы играть.</p></noscript>
