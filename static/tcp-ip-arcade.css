@@ -7,6 +7,7 @@
   --signal: #b8ffdf;
   --error: #ffb6c7;
   --violet: #cabbff;
+  min-height: 100vh;
   color: var(--text);
   background: radial-gradient(ellipse at 70% -12%, #302653, transparent 53rem), var(--background);
 }
@@ -78,13 +79,42 @@
 .arcade-field:focus-visible { outline-offset: -3px; }
 .arcade-boost {
   position: absolute;
-  inset: -42px 0;
+  inset: -20px 0;
   opacity: 0;
   pointer-events: none;
   background:
-    repeating-linear-gradient(109deg, transparent 0 57px, #e1b4ff65 58px 60px, transparent 63px 104px),
-    radial-gradient(ellipse at 50% 100%, #f268a064, transparent 70%);
-  mask-image: radial-gradient(ellipse at center, transparent 33%, #000 84%);
+    radial-gradient(ellipse at 12% 100%, #ffc265ad, transparent 49%),
+    radial-gradient(ellipse at 88% 100%, #ff7047ac, transparent 49%),
+    repeating-linear-gradient(109deg, transparent 0 57px, #ffae6440 58px 60px, transparent 63px 104px);
+  mask-image: linear-gradient(transparent 8%, #000 87%);
+}
+.arcade-boost span {
+  position: absolute;
+  bottom: 23%;
+  left: 13%;
+  width: 3px;
+  height: 7px;
+  border-radius: 80%;
+  background: #ffe797;
+  box-shadow: 0 0 10px 2px #ff8e47, 33px -24px #ffae63, -22px 24px #ffad63, 53px 7px #fff3ad, 16px -49px #ff7b55;
+  transform: rotate(17deg);
+}
+.arcade-boost span:nth-child(2) { bottom: 10%; left: 50%; transform: rotate(-12deg); }
+.arcade-boost span:nth-child(3) { bottom: 28%; left: 83%; transform: rotate(-24deg); }
+.arcade-heartbeat {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  opacity: 0;
+  box-shadow: inset 0 0 47px #ff5f799c;
+  pointer-events: none;
+}
+.arcade-urgent .arcade-heartbeat { animation: arcade-heartbeat 1.25s ease-in-out infinite; }
+@keyframes arcade-heartbeat {
+  0%, 45%, 100% { opacity: .14; }
+  13% { opacity: .62; }
+  23% { opacity: .24; }
+  33% { opacity: .47; }
 }
 .arcade-wave-cue {
   position: absolute;
@@ -207,6 +237,15 @@
 .arcade-result p { margin: 0; color: var(--muted); font-size: 14px; }
 .arcade-result .arcade-save-status { margin-top: 8px; }
 
+.arcade-ranking { padding-bottom: 30px; }
+.arcade-ranking-board { background: linear-gradient(155deg, #242040, var(--panel) 62%); }
+.arcade-ranking-table th, .arcade-ranking-table td { padding-inline: clamp(8px, 2vw, 18px); }
+.arcade-ranking-table th:nth-child(n+3) { width: clamp(65px, 15vw, 125px); }
+.arcade-ranking-table td:nth-child(n+3) { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; }
+.arcade-ranking-table .router-rating-own { background: #272e47; }
+.arcade-rating-archive { margin-top: 20px; }
+.arcade-rating-archive .arcade-ranking-board { margin: 0 10px 10px; box-shadow: none; }
+
 .arcade-visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 
 @media (max-width: 540px) {
@@ -229,4 +268,8 @@
 @media (max-height: 510px) and (orientation: landscape) {
   .arcade-field { min-height: 195px; }
   .arcade-basket { min-height: 52px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-urgent .arcade-heartbeat { animation: none; opacity: .3; }
 }

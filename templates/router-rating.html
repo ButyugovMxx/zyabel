@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141817">
-  <title>Рейтинг · Проложи маршрут — zyabel</title>
+  <meta name="theme-color" content="#101222">
+  <title>Рейтинг · Поймай пакет — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css', version='rating') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='minute') }}">
 </head>
-<body>
+<body class="arcade-page">
   <header class="topbar wrap">
     <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    <a class="button primary arcade-start" href="{{ url_for('magic') }}">В игру</a>
     {% if station %}
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="token" value="{{ form_token }}">
@@ -20,31 +22,30 @@
     <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
   </header>
 
-  <main class="wrap router-game router-rating">
-    <nav class="router-modes" aria-label="Игры TCP/IP">
-      <a href="{{ url_for('magic') }}">Аркада</a>
-      <a href="{{ url_for('rating') }}" aria-current="page">Рейтинг</a>
-    </nav>
-    <h1>Рейтинг</h1>
+  <main class="wrap arcade-main arcade-ranking">
+    <div class="arcade-intro">
+      <div>
+        <p class="arcade-caption">Поймай пакет</p>
+        <h1>Рейтинг <span>TCP/IP</span></h1>
+      </div>
+      <p>Выше тот, кто за минуту допустил меньше ошибок. При равном числе ошибок решают попадания.</p>
+    </div>
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
     {% endfor %}
-    <p class="router-rating-copy">В аркаде учитывается лучший результат игрока по числу пойманных карточек. При равном счёте игроки делят место.</p>
-
-    {% if station and not station.demo %}
-      {% for title, table, column, label in [('Аркада · 40 секунд', entries, 'score', 'Поймано'), ('Прежний челлендж', classic_entries, 'errors', 'Ошибки')] %}
-      <section class="board router-rating-board" aria-labelledby="rating-table-{{ loop.index }}">
-        <header class="board-header"><h2 id="rating-table-{{ loop.index }}">{{ title }}</h2></header>
+    {% macro ranking_table(title, id, table, columns) %}
+      <section class="arcade-board arcade-ranking-board" aria-labelledby="{{ id }}">
+        <header class="board-header"><h2 id="{{ id }}">{{ title }}</h2></header>
         {% if table %}
-          <table class="router-rating-table">
-            <thead><tr><th scope="col">Место</th><th scope="col">Игрок</th><th scope="col">{{ label }}</th></tr></thead>
+          <table class="router-rating-table arcade-ranking-table">
+            <thead><tr><th scope="col">Место</th><th scope="col">Игрок</th>{% for field, label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
             <tbody>
               {% for entry in table %}
                 {% set own = entry.account == station.signature %}
                 <tr{% if own %} class="router-rating-own"{% endif %}>
                   <td>{{ entry.position }}</td>
                   <th scope="row">{{ entry.name }} <small>№{{ entry.account[-4:] }}{% if own %} · Ты{% endif %}</small></th>
-                  <td>{{ entry[column] }}</td>
+                  {% for field, label in columns %}<td>{{ entry[field] }}</td>{% endfor %}
                 </tr>
               {% endfor %}
             </tbody>
@@ -53,7 +54,17 @@
           <p class="router-rating-note">В рейтинге пока нет результатов.</p>
         {% endif %}
       </section>
-      {% endfor %}
+    {% endmacro %}
+
+    {% if station and not station.demo %}
+      {{ ranking_table('Аркада · 60 секунд', 'minute-rating', entries, [('errors', 'Ошибки'), ('score', 'Поймано')]) }}
+      {% if timed_entries or classic_entries %}
+        <details class="router-guide arcade-rating-archive">
+          <summary>Прежние результаты</summary>
+          {% if timed_entries %}{{ ranking_table('Аркада · 40 секунд', 'timed-rating', timed_entries, [('score', 'Поймано')]) }}{% endif %}
+          {% if classic_entries %}{{ ranking_table('Проложи маршрут', 'classic-rating', classic_entries, [('errors', 'Ошибки')]) }}{% endif %}
+        </details>
+      {% endif %}
     {% else %}
       <div class="actions">
         {% if oauth_ready %}
@@ -65,6 +76,6 @@
     {% endif %}
   </main>
 
-  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Проложи маршрут</span></footer>
+  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Поймай пакет</span></footer>
 </body>
 </html>

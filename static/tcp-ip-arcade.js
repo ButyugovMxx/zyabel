@@ -29,12 +29,13 @@ const result = document.querySelector("#arcade-result");
 const resultTitle = document.querySelector("#arcade-result-title");
 const summary = document.querySelector("#arcade-summary");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const hitsPerWave = 3;
+const cardsPerWave = 5;
+const waveMs = 10_000;
+const basketTravelMs = 470;
 const startingFallMs = 2200;
 const minimumFallMs = 760;
 const heldDirections = new Map();
 const horizontalKeys = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
-const errorLimit = Number(config.errorLimit);
 const roundMs = Number(config.roundMs);
 const cardMinMs = Number(config.cardMinMs);
 const attemptLimit = Number(config.attemptLimit);
@@ -44,6 +45,8 @@ let phaseStart = 0;
 let phaseDuration = 1;
 let frame = 0;
 let roundEndsAt = 0;
+let nextWaveAt = 0;
+let waveCards = 0;
 let cardStartedAt = 0;
 let basketsSettledAt = 0;
 let boostUntil = 0;
@@ -96,16 +99,16 @@ function say(message, tone = "") {
 
 function updateStats() {
   scoreLabel.textContent = score;
-  errorsLabel.textContent = `${misses} / ${errorLimit}`;
+  errorsLabel.textContent = misses;
   waveLabel.textContent = wave;
 }
 
 function renderClock(now) {
-  const left = Math.max(0, roundEndsAt - now);
+  const left = Math.max(0, Math.min(roundMs, roundEndsAt - now));
   const text = `${Math.ceil(left / 1000)} с`;
   if (clockLabel.textContent !== text) clockLabel.textContent = text;
   meter.style.transform = `scaleX(${left / roundMs})`;
-  board.classList.toggle("arcade-urgent", left <= 10_000);
+  board.classList.toggle("arcade-urgent", phase !== "done" && left > 0 && left <= 10_000);
 }
 
 function measureLayout() {
@@ -142,19 +145,23 @@ function highlightBasket(route) {
   return true;
 }
 
+function settleBaskets() {
+  if (!basketsSettledAt) return;
+  basketsSettledAt = 0;
+  baskets.forEach((basket) => basket.getAnimations().forEach((animation) => animation.cancel()));
+  measureLayout();
+}
+
 function steer(now) {
   const seconds = Math.min(.05, Math.max(0, (now - lastMotion) / 1000));
   lastMotion = now;
   let direction = 0;
   heldDirections.forEach((value) => { direction += value; });
-  targetPosition = Math.max(halfWidth, Math.min(1 - halfWidth, targetPosition + Math.sign(direction) * .9 * seconds));
+  targetPosition = Math.max(halfWidth, Math.min(1 - halfWidth, targetPosition + Math.sign(direction) * 1.06 * seconds));
   position += (targetPosition - position) * (1 - Math.exp(-23 * seconds));
   position = Math.max(halfWidth, Math.min(1 - halfWidth, position));
   if (now < basketsSettledAt) return;
-  if (basketsSettledAt) {
-    basketsSettledAt = 0;
-    measureLayout();
-  }
+  settleBaskets();
   const route = basketAt(position);
   if (highlightBasket(route) && route !== undefined) {
     announcement.textContent = "Под карточкой " + channels[route].title.toLowerCase() + " уровень.";
@@ -185,7 +192,8 @@ function spawn(now) {
   clearArrival();
   packet.textContent = term.name;
   packet.hidden = false;
-  position = targetPosition = .5;
+  const spread = Math.min(.24, (wave - 1) * .055);
+  position = targetPosition = .5 + (Math.random() * 2 - 1) * spread;
   lastMotion = cardStartedAt = now;
   measureLayout();
   renderFall(0);
@@ -195,51 +203,60 @@ function spawn(now) {
   setPhase("falling", now, fallDuration());
 }
 
-function moveBaskets(now) {
+function moveBaskets(at, now) {
   const previousDuration = fallDuration();
   wave += 1;
+  waveCards = 0;
+  nextWaveAt = at + waveMs;
   updateStats();
   board.style.setProperty("--pace", Math.min(1, (wave - 1) / 7));
-  const positions = baskets.map((basket) => basket.getBoundingClientRect().left);
+  const age = Math.max(0, now - at);
+  const animate = !reduceMotion.matches && age < basketTravelMs;
+  const positions = animate ? baskets.map((basket) => basket.getBoundingClientRect().left) : [];
   const shift = 1 + Math.floor(Math.random() * (order.length - 1));
   order = order.slice(shift).concat(order.slice(0, shift));
   basketRow.append(...order.map((route) => baskets[route]));
+  highlightBasket(undefined);
 
-  if (!reduceMotion.matches) {
-    const travelMs = 470;
-    basketsSettledAt = now + travelMs;
+  if (animate) {
+    basketsSettledAt = at + basketTravelMs;
     const destinations = baskets.map((basket) => basket.getBoundingClientRect().left);
     const highPath = baskets[0].offsetHeight + 10;
     const highPathMovesLeft = shift >= order.length / 2;
     baskets.forEach((basket, route) => {
       const offset = positions[route] - destinations[route];
       const rise = (offset > 0) === highPathMovesLeft ? highPath : 9;
-      basket.animate([
+      const animation = basket.animate([
         { transform: `translateX(${offset}px)` },
         { transform: `translate(${offset * .45}px, ${-rise}px)` },
         { transform: "translate(0, 0)" },
-      ], { duration: travelMs, easing: "cubic-bezier(.2,.7,.25,1)" });
+      ], { duration: basketTravelMs, easing: "cubic-bezier(.2,.7,.25,1)" });
+      animation.currentTime = age;
     });
-    boost.animate([
-      { opacity: 0, transform: "translateY(-28px)", offset: 0 },
-      { opacity: .8, offset: .24 },
-      { opacity: 0, transform: "translateY(38px)", offset: 1 },
-    ], { duration: 750 });
+  } else {
+    basketsSettledAt = 0;
+    measureLayout();
   }
 
+  if (age >= 1050) return;
+  if (!reduceMotion.matches) {
+    const flames = boost.animate([
+      { opacity: 0, transform: "translateY(26px)" },
+      { opacity: .82, offset: .25 },
+      { opacity: 0, transform: "translateY(-44px)" },
+    ], { duration: 1050 });
+    flames.currentTime = age;
+  }
   const faster = fallDuration() < previousDuration;
-  waveCue.textContent = `Волна ${wave}${faster ? " · Ускорение" : ""}`;
+  waveCue.textContent = `Волна ${wave}${faster ? " · Ускорение" : " · Перестановка"}`;
   waveCue.hidden = false;
-  boostUntil = now + 1050;
+  boostUntil = at + 1050;
   say(faster ? `Волна ${wave}. Корзинки поменялись местами, поток ускорился.`
     : `Волна ${wave}. Корзинки поменялись местами.`, "event");
 }
 
 function beginLanding(now) {
-  if (basketsSettledAt) {
-    basketsSettledAt = 0;
-    measureLayout();
-  }
+  settleBaskets();
   const route = basketAt(position);
   const bounds = basketBounds[route];
   // A card that clips a rim slides inside before it disappears behind the basket.
@@ -255,6 +272,7 @@ function finishLanding(now) {
   const hit = destination === term.route;
   const correct = channels[term.route];
   rankedAttempt?.answers.push(destination ?? -1);
+  waveCards += 1;
   packet.hidden = true;
   if (destination !== undefined) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
 
@@ -271,20 +289,37 @@ function finishLanding(now) {
   }
 
   updateStats();
-  if (misses >= errorLimit) {
-    finish("errors", now);
-    return;
-  }
   setPhase("feedback", now, Math.max(hit ? 135 : 650, cardStartedAt + cardMinMs - now));
 }
 
-function tick(now) {
-  renderClock(now);
+function advance(now) {
+  const until = Math.min(now, roundEndsAt);
+  // Process completed falls even if the browser skipped frames or the tab was hidden.
+  while (true) {
+    const phaseEnd = phaseStart + phaseDuration;
+    const changeAt = Math.max(phaseStart, nextWaveAt);
+    const roomToMove = phase === "feedback" || (phase === "falling" && phaseEnd - changeAt >= basketTravelMs + 50);
+    if (roomToMove && changeAt < phaseEnd && changeAt <= until) {
+      moveBaskets(changeAt, now);
+    }
+    if (phaseEnd > until) break;
+    if (phase === "falling" || phase === "dropping") {
+      if (phase === "falling") steer(phaseEnd);
+      beginLanding(phaseEnd);
+    } else if (phase === "landing") {
+      finishLanding(phaseEnd);
+    } else {
+      if (phaseEnd >= nextWaveAt || waveCards >= cardsPerWave) moveBaskets(phaseEnd, now);
+      spawn(phaseEnd);
+    }
+  }
+
   if (now >= roundEndsAt) {
-    if (phase === "landing") finishLanding(now);
-    if (phase !== "done") finish("time", now);
+    if (phase === "landing") finishLanding(roundEndsAt);
+    finish("time", roundEndsAt);
     return;
   }
+  renderClock(now);
   if (boostUntil && now >= boostUntil) {
     waveCue.hidden = true;
     boostUntil = 0;
@@ -293,33 +328,26 @@ function tick(now) {
   if (phase === "falling") {
     steer(now);
     renderFall(progress);
-    if (progress === 1) beginLanding(now);
   } else if (phase === "dropping") {
     renderFall(drop + (1 - drop) * progress ** 1.35);
-    if (progress === 1) beginLanding(now);
-  } else if (phase === "landing") {
-    if (!reduceMotion.matches) {
-      position = landing.from + (landing.to - landing.from) * (1 - (1 - progress) ** 2);
-      renderFall(1, progress);
-    }
-    if (progress === 1) finishLanding(now);
-  } else if (progress === 1) {
-    if (score >= wave * hitsPerWave) moveBaskets(now);
-    spawn(now);
+  } else if (phase === "landing" && !reduceMotion.matches) {
+    position = landing.from + (landing.to - landing.from) * (1 - (1 - progress) ** 2);
+    renderFall(1, progress);
   }
+}
+
+function tick(now) {
+  advance(now);
   if (phase !== "done") frame = requestAnimationFrame(tick);
 }
 
 function dropPacket() {
   if (phase !== "falling" || document.hidden) return;
   const now = performance.now();
-  if (now >= roundEndsAt) return;
+  const card = cardStartedAt;
+  advance(now);
+  if (phase !== "falling" || cardStartedAt !== card) return;
   const height = Math.max(0, (now - phaseStart) / phaseDuration);
-  steer(now);
-  if (height >= 1) {
-    beginLanding(now);
-    return;
-  }
   drop = height;
   setPhase("dropping", now, Math.max(145, basketsSettledAt - now + 25));
 }
@@ -353,8 +381,10 @@ function updateRankedControls() {
   rankedButton.disabled = active || startingRanked || savingRanked || (remaining === 0 && !pendingAttemptId);
   if (remaining === undefined) return;
   const seconds = Math.max(0, Math.ceil((resetAt - performance.now()) / 1000));
-  const countdown = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-  quotaLabel.textContent = `Зачётные попытки ${remaining} / ${attemptLimit}` + (seconds ? ` · ещё ${countdown} до обновления` : "");
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const countdown = hours ? `${hours} ч ${minutes} мин` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  quotaLabel.textContent = `Зачётные попытки ${remaining} / ${attemptLimit}` + (seconds ? ` · обновятся через ${countdown}` : "");
 }
 
 function setQuota(budget) {
@@ -389,7 +419,7 @@ async function startRanked() {
   try {
     pendingAttemptId ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
       (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const response = await sendRanked(config.startUrl, { attempt_id: pendingAttemptId, format: "timed" });
+    const response = await sendRanked(config.startUrl, { attempt_id: pendingAttemptId, format: "minute" });
     if (response.status < 500 && !response.ok) pendingAttemptId = undefined;
     if (response.status === 401) {
       say("Сессия истекла. Обнови страницу и войди снова.", "miss");
@@ -449,6 +479,7 @@ function start(round) {
   streak = 0;
   bestStreak = 0;
   wave = 1;
+  waveCards = 0;
   rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
   deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
   result.hidden = true;
@@ -463,6 +494,7 @@ function start(round) {
   if (matchMedia("(max-width: 700px)").matches) board.scrollIntoView({ block: "start" });
   const now = performance.now();
   roundEndsAt = now + roundMs;
+  nextWaveAt = now + waveMs;
   renderClock(now);
   spawn(now);
   updateRankedControls();
@@ -482,9 +514,9 @@ function finish(reason, now = performance.now()) {
   waveCue.hidden = true;
   announcement.textContent = "";
   renderClock(now);
-  resultTitle.textContent = { time: "Время вышло", errors: "Три ошибки", stopped: "Раунд прерван" }[reason];
+  resultTitle.textContent = reason === "time" ? "Время вышло" : "Раунд прерван";
   summary.textContent = "Поймано " + score + " · Ошибок " + misses + " · Лучшая серия " + bestStreak;
-  if (reason !== "errors") say("Можно начать новую игру.");
+  say("Можно начать новую игру.");
   startButton.textContent = "Играть снова";
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
@@ -494,7 +526,11 @@ function finish(reason, now = performance.now()) {
 
 startButton.addEventListener("click", () => {
   if (phase === "idle" || phase === "done") start();
-  else finish("stopped");
+  else {
+    const now = performance.now();
+    advance(now);
+    if (phase !== "done") finish("stopped", now);
+  }
 });
 if (rankedButton) {
   rankedButton.addEventListener("click", startRanked);

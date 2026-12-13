@@ -7,8 +7,8 @@
   <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='timed') }}">
-  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='timed') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='minute') }}">
+  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='minute') }}" defer></script>
 </head>
 <body class="arcade-page">
   <header class="topbar wrap">
@@ -18,16 +18,16 @@
   </header>
 
   <main class="wrap arcade-main" data-channels='{{ channels | tojson }}'
-    data-round-ms="{{ round_ms }}" data-card-min-ms="{{ card_min_ms }}" data-error-limit="{{ error_limit }}"
+    data-round-ms="{{ round_ms }}" data-card-min-ms="{{ card_min_ms }}"
     {% if ranked_player %}data-token="{{ form_token }}" data-start-url="{{ url_for('router.start') }}"
-    data-quota-url="{{ url_for('router.quota') }}" data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"
+    data-quota-url="{{ url_for('router.quota', format='minute') }}" data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"
     data-attempt-limit="{{ attempt_limit }}"{% endif %}>
     <div class="arcade-intro">
       <div>
         <p class="arcade-caption">Уровни TCP/IP</p>
         <h1 id="arcade-title">Поймай <span>пакет</span></h1>
       </div>
-      <p id="arcade-instructions">Поймай как можно больше за {{ round_ms // 1000 }} секунд. Третья ошибка заканчивает раунд. Каждые три попадания запускают новую волну с перестановкой корзинок и ускорением.</p>
+      <p id="arcade-instructions">У тебя минута, чтобы разложить термины по уровням TCP/IP. Каждые 10 секунд или пять карточек корзинки меняются местами, а поток ускоряется.</p>
     </div>
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
@@ -38,7 +38,7 @@
         <dl class="arcade-stats">
           <div><dt>Время</dt><dd id="arcade-clock">{{ round_ms // 1000 }} с</dd></div>
           <div><dt>Поймано</dt><dd id="arcade-score">0</dd></div>
-          <div><dt>Ошибки</dt><dd id="arcade-errors">0 / {{ error_limit }}</dd></div>
+          <div><dt>Ошибки</dt><dd id="arcade-errors">0</dd></div>
           <div><dt>Волна</dt><dd id="arcade-wave">1</dd></div>
         </dl>
         <div class="arcade-actions">
@@ -56,7 +56,8 @@
       <div class="arcade-meter" aria-hidden="true"><span id="arcade-meter-fill"></span></div>
 
       <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions arcade-keys">
-        <div class="arcade-boost" id="arcade-boost" aria-hidden="true"></div>
+        <div class="arcade-boost" id="arcade-boost" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="arcade-heartbeat" aria-hidden="true"></div>
         <span class="arcade-wave-cue" id="arcade-wave-cue" aria-hidden="true" hidden></span>
         <div class="arcade-playfield">
           <div class="arcade-drop-zone" id="arcade-drop-zone">

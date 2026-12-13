@@ -14,8 +14,8 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 
 from router_catalog import TCP_IP_CHANNELS
 from router_scores import (
-    ATTEMPT_LIMIT, TIMED_CARD_MIN_MS, TIMED_ERROR_LIMIT, TIMED_ROUND_MS,
-    leaderboard, router, timed_leaderboard,
+    MINUTE_ATTEMPT_LIMIT, MINUTE_ROUND_MS, TIMED_CARD_MIN_MS,
+    leaderboard, minute_leaderboard, router, timed_leaderboard,
 )
 
 
@@ -89,8 +89,8 @@ def create_app():
         return render_template(
             "magic.html", channels=TCP_IP_CHANNELS, ranked_player=station and not station["demo"],
             oauth_ready=oauth_ready, form_token=current_form_token(),
-            round_ms=TIMED_ROUND_MS, card_min_ms=TIMED_CARD_MIN_MS,
-            error_limit=TIMED_ERROR_LIMIT, attempt_limit=ATTEMPT_LIMIT,
+            round_ms=MINUTE_ROUND_MS, card_min_ms=TIMED_CARD_MIN_MS,
+            attempt_limit=MINUTE_ATTEMPT_LIMIT,
         )
 
     @app.get("/magic/rating")
@@ -99,7 +99,8 @@ def create_app():
         signed_in = station and not station["demo"]
         return render_template(
             "router-rating.html", station=station, oauth_ready=oauth_ready,
-            form_token=current_form_token(), entries=timed_leaderboard() if signed_in else [],
+            form_token=current_form_token(), entries=minute_leaderboard() if signed_in else [],
+            timed_entries=timed_leaderboard() if signed_in else [],
             classic_entries=leaderboard() if signed_in else [],
         )
 
