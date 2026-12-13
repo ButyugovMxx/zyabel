@@ -190,11 +190,6 @@ function steer(now) {
     resolveCard(discardRoute, now);
     return true;
   }
-  const edge = position < .07 ? "left" : position > .93 ? "right" : undefined;
-  if (edge !== field.dataset.exit) {
-    if (edge) field.dataset.exit = edge;
-    else delete field.dataset.exit;
-  }
   if (now < basketsSettledAt) return;
   settleBaskets();
   const route = basketAt(position);
@@ -302,7 +297,6 @@ function beginLanding(now) {
   const to = bounds ? Math.max(bounds.left + halfWidth, Math.min(bounds.right - halfWidth, position)) : position;
   landing = { route, from: position, to };
   highlightBasket(undefined);
-  delete field.dataset.exit;
   renderFall(1);
   setPhase("landing", now, 145);
 }
@@ -314,7 +308,6 @@ function resolveCard(destination, now) {
   waveCards += 1;
   packet.hidden = true;
   highlightBasket(undefined);
-  delete field.dataset.exit;
   if (baskets[destination]) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
 
   if (hit) {
@@ -553,7 +546,6 @@ function finish(reason, now = performance.now()) {
   basketsSettledAt = boostUntil = 0;
   packet.hidden = true;
   waveCue.hidden = true;
-  delete field.dataset.exit;
   delete board.dataset.pressure;
   announcement.textContent = "";
   renderClock(now);

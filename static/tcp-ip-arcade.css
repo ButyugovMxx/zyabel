@@ -69,8 +69,10 @@
 .arcade-start:disabled { opacity: .6; cursor: default; }
 .arcade-actions { margin-inline-start: auto; text-align: end; }
 .arcade-actions .arcade-start { min-width: 90px; }
+.arcade-action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.arcade-sign-in { gap: 7px; background: #e6f3ff; border-color: #89b3df; }
+.arcade-sign-in:hover { background: var(--blue); border-color: #4a77a4; }
 .arcade-quota { margin: 6px 0 0; color: var(--muted); font: 11px/1.35 var(--mono); text-align: end; }
-.arcade-quota a { color: var(--signal); text-underline-offset: .15em; }
 .arcade-meter { height: 3px; background: #dddff1; }
 .arcade-meter span { display: block; height: 100%; background: linear-gradient(90deg, #459bdc, #c9439b); transform-origin: left center; }
 .arcade-urgent .arcade-meter span { background: var(--error); }
@@ -89,35 +91,6 @@
     linear-gradient(135deg, #c4e7fd, #dce6fc 55%, #f5d6ec);
 }
 .arcade-field:focus-visible { outline-offset: -3px; }
-.arcade-exit {
-  position: absolute;
-  z-index: 1;
-  top: 43%;
-  display: grid;
-  place-items: center;
-  width: 23px;
-  height: 34px;
-  border-radius: 6px;
-  color: #834a85;
-  background: #fff7fd;
-  opacity: .46;
-  pointer-events: none;
-}
-.arcade-exit-left { left: 3px; --exit-angle: 225deg; }
-.arcade-exit-right { right: 3px; --exit-angle: 45deg; }
-.arcade-exit::after {
-  width: 7px;
-  height: 7px;
-  border-top: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-  transform: rotate(var(--exit-angle));
-  content: "";
-}
-[data-exit="left"] .arcade-exit-left, [data-exit="right"] .arcade-exit-right {
-  opacity: 1;
-  background: #f9d2ec;
-  box-shadow: 0 0 16px #f184c884;
-}
 .arcade-boost {
   position: absolute;
   inset: -20px 0;
@@ -339,7 +312,6 @@
   .arcade-rating-link { min-height: 34px; padding: 6px 8px; gap: 6px; font-size: 12px; }
   .arcade-intro { margin-block: 19px 13px; }
   .arcade-intro > p, .arcade-rules { font-size: 13px; }
-  .arcade-exit { width: 17px; height: 28px; }
   .arcade-playfield { --gutter: 5px; }
   .arcade-basket { flex-direction: column; gap: 4px; min-height: 62px; margin-inline: 1px; padding: 17px 1px 5px; }
   .arcade-basket::before { inset-inline: 2px; border-radius: 0 0 10px 10px; }
