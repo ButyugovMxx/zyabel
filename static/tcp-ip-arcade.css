@@ -46,7 +46,7 @@
 .arcade-intro h1 { margin: 0; font-size: clamp(36px, 5.2vw, 76px); letter-spacing: -.065em; line-height: 1; }
 .arcade-intro h1 span { display: inline; color: #cb5696; }
 .arcade-intro > p, .arcade-rules { max-width: 43ch; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-.arcade-rules { padding-left: 1.25em; }
+.arcade-rules { padding-left: 1.25em; color: var(--text); font-weight: 700; }
 .arcade-rules li + li { margin-top: 3px; }
 .arcade-rules li::marker { color: var(--signal); }
 
