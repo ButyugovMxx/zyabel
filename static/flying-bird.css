@@ -1,58 +1,53 @@
 .flying-bird {
+  --size: clamp(72px, 7vw, 100px);
   position: fixed;
   z-index: 20;
-  left: 0;
   top: 0;
-  display: grid;
-  place-items: center;
-  width: 100px;
-  height: 85px;
-  padding: 4px;
+  left: 0;
+  width: var(--size);
+  height: calc(var(--size) * .8);
+  margin: calc(var(--size) * -.4) 0 0 calc(var(--size) * -.5);
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
   touch-action: manipulation;
-  filter: drop-shadow(0 3px 3px #241e4333);
-}
-.flying-bird-art {
-  position: relative;
-  width: 100%;
-  transform: scaleX(var(--bird-direction, 1));
-  pointer-events: none;
-}
-.flying-bird-art img { position: relative; display: block; width: 100%; height: auto; }
-.flying-bird-wing {
-  display: none;
-  position: absolute;
-  top: 35%;
-  left: 39%;
-  width: 61%;
-  height: 45%;
-  transform-origin: 0 12%;
-  background:
-    linear-gradient(108deg, transparent 37%, #f6e5c4 38% 47%, transparent 48% 58%, #e8d6b4 59% 64%, transparent 65%),
-    linear-gradient(169deg, #82624b 0 31%, #584c47 32% 54%, #28262b 55%);
-  clip-path: polygon(0 11%, 18% 0, 39% 2%, 68% 15%, 100% 41%, 87% 48%, 95% 58%, 79% 59%, 85% 70%, 67% 67%, 72% 79%, 53% 74%, 52% 87%, 30% 73%, 11% 50%);
-}
-.flying-bird[data-flying] .flying-bird-wing {
-  display: block;
-  animation: bird-wingbeat .21s ease-in-out infinite;
-}
-.flying-bird[data-flying] .flying-bird-wing-far {
-  left: 35%;
-  top: 33%;
-  width: 55%;
-  filter: brightness(.8);
-  animation-delay: -.025s;
-}
-@keyframes bird-wingbeat {
-  0%, 100% { transform: rotate(-76deg) scale(.9, .92); }
-  25% { transform: rotate(-25deg) scale(1, 1); }
-  54% { transform: rotate(51deg) scale(.88, .78); }
-  77% { transform: rotate(-14deg) scale(.68, .68); }
+  filter: drop-shadow(0 2px 2px #241e4326);
 }
 .flying-bird:focus-visible { outline: 2px solid #ad356f; outline-offset: 3px; border-radius: 12px; }
-@media (max-width: 600px) { .flying-bird { width: 76px; height: 65px; } }
+
+.flying-bird span {
+  position: absolute;
+  left: -18%;
+  top: -35%;
+  width: 136%;
+  height: 170%;
+  overflow: hidden;
+  pointer-events: none;
+  translate: 0 -4%;
+  animation: bird-hop 3.2s ease-in-out infinite;
+}
+
+/* Sprites scene in art/chaffinch.blend. Twelve exposures followed by the perched pose. */
+.flying-bird img {
+  display: block;
+  width: 1300%;
+  max-width: none;
+  height: 100%;
+  transform: translateX(calc(-1200% / 13));
+}
+.flying-bird[data-flying] { pointer-events: none; }
+.flying-bird[data-flying] span { animation: none; translate: none; }
+.flying-bird[data-flying] img { animation: bird-flap .5s steps(12) var(--phase) infinite; }
+
+@keyframes bird-flap {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-1200% / 13)); }
+}
+@keyframes bird-hop {
+  0%, 84%, 100% { translate: 0 -4%; }
+  92% { translate: 0 -8%; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .flying-bird[data-flying] .flying-bird-wing { display: none; }
+  .flying-bird span, .flying-bird[data-flying] img { animation: none; }
 }
