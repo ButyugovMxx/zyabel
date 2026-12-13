@@ -28,16 +28,18 @@ html,body{max-width:100%;overflow-x:clip;background:#fff;color:#171717}
   min-width: 7.5rem;
   min-height: 3.25rem;
   padding: .65rem 1.5rem;
-  border: 1px solid #b7d65f;
+  border: 1px solid #d37aaf;
   border-radius: 999px;
-  background: #dbfa82;
-  color: var(--ink);
+  background: #f7a9d8;
+  color: #43153a;
   font-weight: 800;
   text-decoration: none;
 }
-.magic-link:hover { background: #cbec70; }
-.magic-link:active { background: #bcdf59; }
+.magic-link:hover { background: #fbbfe3; }
+.magic-link:active { background: #ee92c8; }
 .magic-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.nav-link.magic-nav-link { color: #a82f70; font-weight: 800; }
+.nav-link.magic-nav-link:hover { color: #72204d; }
 .portrait-wrap{max-width:280px;margin:8px auto}
 .portrait-frame{height:340px;border-radius:140px 140px 18px 18px;background:#eee}
 .portrait-frame img{object-position:center 32%}

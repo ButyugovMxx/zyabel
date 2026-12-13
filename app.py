@@ -12,8 +12,11 @@ from urllib.request import Request, urlopen
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 
-from router_catalog import TCP_IP_CHANNELS
-from router_scores import ATTEMPT_LIMIT, ERROR_LIMIT, PACKET_TIMES, ROUND_MS, leaderboard, router
+from router_catalog import TCP_IP_CHANNELS, TCP_IP_DISTRACTORS, TCP_IP_DISTRACTOR_SLOTS
+from router_scores import (
+    MINUTE_ATTEMPT_LIMIT, MINUTE_ROUND_MS, TIMED_CARD_MIN_MS,
+    leaderboard, minute_leaderboard, router, timed_leaderboard,
+)
 
 
 def read_json(url, *, data=None, headers=None):
@@ -37,12 +40,11 @@ def create_app():
     )
     app.register_blueprint(router)
     oauth_ready = bool(secret_key and client_id and client_secret and redirect_uri)
-    demo_enabled = os.getenv("MAGIC_DEMO") == "1"
 
-    def open_station(identity, name, *, demo=False):
+    def open_station(identity, name):
         signature = hmac.new(app.secret_key.encode(), identity.encode(), hashlib.sha256).hexdigest()
         session.clear()
-        session["station"] = {"name": name, "signature": signature[:12], "demo": demo}
+        session["station"] = {"name": name, "signature": signature[:12], "demo": False}
 
     def require_form_token():
         expected = session.get("form_token")
@@ -51,7 +53,7 @@ def create_app():
             abort(400)
 
     def current_form_token():
-        if session.get("station") or demo_enabled:
+        if session.get("station"):
             if "form_token" not in session:
                 session["form_token"] = secrets.token_urlsafe(24)
             return session["form_token"]
@@ -67,7 +69,7 @@ def create_app():
     @app.after_request
     def protect_private_pages(response):
         if request.blueprint == "router" or request.endpoint in {
-            "magic", "rating", "yandex_login", "yandex_callback", "demo", "logout",
+            "magic", "rating", "yandex_login", "yandex_callback", "logout",
         }:
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -83,20 +85,27 @@ def create_app():
 
     @app.get("/magic")
     def magic():
+        station = session.get("station")
+        ranked_player = station and not station["demo"]
+        if request.args.get("login") == "1":
+            return redirect(url_for("yandex_login" if oauth_ready and not ranked_player else "magic"))
         return render_template(
-            "magic.html", station=session.get("station"), oauth_ready=oauth_ready,
-            demo_enabled=demo_enabled, form_token=current_form_token(), channels=TCP_IP_CHANNELS,
-            packet_times=PACKET_TIMES, round_ms=ROUND_MS, error_limit=ERROR_LIMIT,
-            attempt_limit=ATTEMPT_LIMIT, goal=len(PACKET_TIMES) - ERROR_LIMIT,
+            "magic.html", channels=TCP_IP_CHANNELS, ranked_player=ranked_player,
+            distractors=TCP_IP_DISTRACTORS, distractor_slots=TCP_IP_DISTRACTOR_SLOTS,
+            form_token=current_form_token(),
+            round_ms=MINUTE_ROUND_MS, card_min_ms=TIMED_CARD_MIN_MS,
+            attempt_limit=MINUTE_ATTEMPT_LIMIT,
         )
 
     @app.get("/magic/rating")
     def rating():
         station = session.get("station")
-        entries = leaderboard() if station and not station["demo"] else []
+        signed_in = station and not station["demo"]
         return render_template(
             "router-rating.html", station=station, oauth_ready=oauth_ready,
-            form_token=current_form_token(), entries=entries,
+            form_token=current_form_token(), entries=minute_leaderboard() if signed_in else [],
+            timed_entries=timed_leaderboard() if signed_in else [],
+            classic_entries=leaderboard() if signed_in else [],
         )
 
     @app.get("/auth/yandex")
@@ -157,15 +166,6 @@ def create_app():
             flash("Яндекс ID не завершил вход. Попробуйте ещё раз.")
 
         return redirect(url_for("rating" if attempt.get("rating") else "magic"))
-
-    @app.post("/auth/demo")
-    def demo():
-        if not demo_enabled:
-            abort(404)
-        require_form_token()
-        if not session.get("station"):
-            open_station("demo", "Гость", demo=True)
-        return redirect(url_for("magic"), code=303)
 
     @app.post("/auth/logout")
     def logout():

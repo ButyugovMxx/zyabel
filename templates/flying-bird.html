@@ -1,0 +1,7 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='flying-bird.css', version='chaffinch-perches-1') }}">
+<button type="button" class="flying-bird" aria-label="Зяблик. Нажми, чтобы он перелетел" hidden>
+  <span aria-hidden="true">
+    <img src="{{ url_for('static', filename='chaffinch-flight.webp') }}" width="3536" height="272" alt="">
+  </span>
+</button>
+<script src="{{ url_for('static', filename='flying-bird.js', version='chaffinch-variety-1') }}" defer></script>

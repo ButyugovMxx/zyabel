@@ -1,0 +1,53 @@
+.flying-bird {
+  --size: clamp(72px, 7vw, 100px);
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  width: var(--size);
+  height: calc(var(--size) * .8);
+  margin: calc(var(--size) * -.4) 0 0 calc(var(--size) * -.5);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  filter: drop-shadow(0 2px 2px #241e4326);
+}
+.flying-bird:focus-visible { outline: 2px solid #ad356f; outline-offset: 3px; border-radius: 12px; }
+
+.flying-bird span {
+  position: absolute;
+  left: -18%;
+  top: -35%;
+  width: 136%;
+  height: 170%;
+  overflow: hidden;
+  pointer-events: none;
+  translate: 0 -4%;
+  animation: bird-hop 3.2s ease-in-out infinite;
+}
+
+/* Sprites scene in art/chaffinch.blend. Twelve exposures followed by the perched pose. */
+.flying-bird img {
+  display: block;
+  width: 1300%;
+  max-width: none;
+  height: 100%;
+  transform: translateX(calc(-1200% / 13));
+}
+.flying-bird[data-flying] { pointer-events: none; }
+.flying-bird[data-flying] span { animation: none; translate: none; }
+.flying-bird[data-flying] img { animation: bird-flap .5s steps(12) var(--phase) infinite; }
+
+@keyframes bird-flap {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-1200% / 13)); }
+}
+@keyframes bird-hop {
+  0%, 84%, 100% { translate: 0 -4%; }
+  92% { translate: 0 -8%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flying-bird span, .flying-bird[data-flying] img { animation: none; }
+}

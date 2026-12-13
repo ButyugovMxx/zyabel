@@ -1,142 +1,104 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="arcade-shell">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141817">
-  <title>Проложи маршрут · TCP/IP — zyabel</title>
+  <meta name="theme-color" content="#e7f2ff">
+  <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='router.css', version='rating') }}">
-  {% if station %}<script src="{{ url_for('static', filename='router.js', version='rating') }}" defer></script>{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='play-only') }}">
+  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='clean-field') }}" defer></script>
 </head>
-<body>
+<body class="arcade-page">
   <header class="topbar wrap">
-    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
-    {% if station %}
-      <form method="post" action="{{ url_for('logout') }}">
-        <input type="hidden" name="token" value="{{ form_token }}">
-        <button class="plain-link" type="submit">Выйти</button>
-      </form>
-    {% endif %}
+    <a class="brand" href="{{ url_for('index') }}" aria-label="nHG' — в портфолио">nHG<span>'</span></a>
+    <a class="button arcade-rating-link" href="{{ url_for('rating') }}"><span class="arcade-ranking-icon" aria-hidden="true"></span> Рейтинг</a>
     <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
   </header>
 
-  <main class="wrap router-game" id="router-game" data-mode="tcp-ip"
-    {% if station %}data-channels='{{ channels | tojson }}' data-packet-times='{{ packet_times | tojson }}'
-    data-round-ms="{{ round_ms }}" data-error-limit="{{ error_limit }}" data-attempt-limit="{{ attempt_limit }}"
-    data-token="{{ form_token }}" data-quota-url="{{ url_for('router.quota') }}" data-start-url="{{ url_for('router.start') }}"
-    data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"{% endif %}>
-    <nav class="router-modes" aria-label="Челлендж">
-      <a href="{{ url_for('magic') }}" aria-current="page">Челлендж</a>
-      <a href="{{ url_for('rating') }}">Рейтинг</a>
-    </nav>
-    <div class="layout">
-      <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow"><span class="status-light" aria-hidden="true"></span> Модель TCP/IP</p>
-        <h1 id="page-title">Проложи <span>маршрут</span></h1>
-        {% for message in get_flashed_messages() %}
-          <p class="notice" role="alert">{{ message }}</p>
-        {% endfor %}
-        <div class="intro-text">
-          {% if station %}
-            <p class="greeting">{{ station.name }}, сегодня ты за пультом.</p>
-          {% endif %}
-          <h2 class="router-rules-title">Правила</h2>
-          <ol class="router-rules">
-            <li>Доставь хотя бы {{ goal }} из {{ packet_times | length }} пакетов за {{ round_ms // 1000 }} секунд. В конце поток ускоряется, и термины могут повторяться.</li>
-            <li>До развилки выбери уровень термина кнопкой или клавишей 1–4.</li>
-            <li>Четвёртая ошибка завершает раунд. «Заново» расходует ещё одну попытку.</li>
-            <li>У тебя {{ attempt_limit }} попыток. Они восстанавливаются через час после первой. В рейтинг идёт твой лучший завершённый раунд.</li>
-          </ol>
-        </div>
-
-        {% if station %}
-          {% if station.demo %}<p class="router-demo">Деморежим</p>{% endif %}
-          <noscript><p class="notice">Включи JavaScript, чтобы начать челлендж.</p></noscript>
-        {% else %}
-          <div class="actions">
-            {% if oauth_ready %}
-              <a class="button primary" href="{{ url_for('yandex_login') }}"><span class="yandex-mark" aria-hidden="true">Я</span> Войти с Яндекс ID <span aria-hidden="true">↗</span></a>
-            {% else %}
-              <p class="notice">Вход через Яндекс ID пока не настроен.</p>
-            {% endif %}
-            {% if demo_enabled %}
-              <form method="post" action="{{ url_for('demo') }}">
-                <input type="hidden" name="token" value="{{ form_token }}">
-                <button class="button{% if not oauth_ready %} primary{% endif %}" type="submit">Открыть деморежим <span aria-hidden="true">↗</span></button>
-              </form>
-            {% endif %}
-          </div>
-        {% endif %}
-      </section>
-
-      <section class="board router-board" id="router-board" data-phase="idle" aria-labelledby="board-title">
-        <header class="board-header">
-          <h2 id="board-title">Уровни TCP/IP</h2>
-          <span class="connection"><span class="status-light" aria-hidden="true"></span><span id="router-phase">{% if station %}Готов к запуску{% else %}Ожидание входа{% endif %}</span></span>
-        </header>
-
-        <div class="router-stats">
-          <div><span>Время</span><strong id="router-time">{{ round_ms // 1000 }} с</strong></div>
-          <div><span>Доставлено</span><strong id="router-score">0 / {{ packet_times | length }}</strong></div>
-          <div><span>Ошибки</span><strong id="router-errors">0 / {{ error_limit }}</strong></div>
-        </div>
-        <div class="router-timer" aria-hidden="true"><span id="router-time-bar"></span></div>
-
-        <div class="router-screen" id="router-screen"{% if station %} tabindex="-1"{% endif %}>
-          <div class="router-fallback" aria-hidden="true"><span></span></div>
-          {% if station %}<canvas id="router-network" aria-hidden="true"></canvas>{% endif %}
-          {% for node in channels %}
-            <button type="button" class="route-node" data-route="{{ loop.index0 }}" style="--lane-y: {{ node.position }}%; --node-color: {{ node.color }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" disabled>
-              <span class="route-icon" aria-hidden="true">{{ node.symbol }}</span>
-              <span><strong>{{ node.title }}</strong><small>{{ node.subtitle }}</small></span>
-              <kbd aria-hidden="true">{{ loop.index }}</kbd>
-            </button>
-          {% endfor %}
-        </div>
-
-        {% if station %}
-          <div class="router-console">
-            <div class="router-quota">
-              <span id="router-attempts">Проверяем попытки…</span>
-              <span id="router-reset"></span>
-            </div>
-            <div class="incoming" id="incoming" hidden><span>К развилке</span><strong id="incoming-packet"></strong></div>
-            <div class="router-controls">
-              <button type="button" class="button primary" id="router-start" disabled>Начать челлендж <span aria-hidden="true">↗</span></button>
-              <span id="router-status" class="router-status" role="status">Выбирай уровень кнопкой или клавишами 1–4.</span>
-            </div>
-            <section class="router-result" id="router-result" aria-labelledby="router-result-title" hidden>
-              <h3 id="router-result-title" tabindex="-1">Маршрут завершён</h3>
-              <p id="router-summary"></p>
-              <ul id="router-breakdown"></ul>
-              <p id="router-save-status" role="status" hidden></p>
-              <button type="button" id="router-retry-save" class="plain-link" hidden>Сохранить ещё раз</button>
-            </section>
-          </div>
-        {% endif %}
-      </section>
+  <main class="wrap arcade-main" data-channels='{{ channels | tojson }}'
+    data-distractors='{{ distractors | tojson }}' data-distractor-slots='{{ distractor_slots | tojson }}'
+    data-round-ms="{{ round_ms }}" data-card-min-ms="{{ card_min_ms }}"
+    {% if ranked_player %}data-token="{{ form_token }}" data-start-url="{{ url_for('router.start') }}"
+    data-quota-url="{{ url_for('router.quota', format='minute') }}" data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"
+    data-attempt-limit="{{ attempt_limit }}"{% endif %}>
+    <div class="arcade-intro">
+      <div>
+        <p class="arcade-caption">Уровни TCP/IP</p>
+        <h1 id="arcade-title">Поймай <span>пакет</span></h1>
+      </div>
+      <ul class="arcade-rules" id="arcade-instructions">
+        <li>За 60 секунд разложи термины по уровням TCP/IP.</li>
+        <li>Фейковые термины выноси за боковой край поля.</li>
+        <li>Корзинки меняются после 5 карточек, затем после 6. Дальше по кругу.</li>
+      </ul>
     </div>
-    <details class="router-guide">
-        <summary>Подсказка по уровням TCP/IP</summary>
-        <div class="router-guide-grid">
-          {% for node in channels %}
-            <section>
-              <h2>{{ loop.index }}. {{ node.title }}</h2>
-              <dl>
-                {% for example in node.examples %}
-                  <dt>{{ example.name }}</dt>
-                  <dd>{{ example.hint }}</dd>
-                {% endfor %}
-              </dl>
-            </section>
-          {% endfor %}
-        </div>
-        <p>В четырёхуровневой модели TCP/IP ARP относится к канальному уровню. <a href="https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2">RFC 1122</a></p>
-        <p>Уровень VPN зависит от технологии. IPsec защищает трафик на сетевом уровне, а OpenVPN в режиме TAP туннелирует кадры канального уровня. <a href="https://www.rfc-editor.org/rfc/rfc4301.html">RFC 4301</a> · <a href="https://community.openvpn.net/Pages/BridgingAndRouting">OpenVPN</a></p>
-    </details>
-  </main>
+    {% for message in get_flashed_messages() %}
+      <p class="notice" role="alert">{{ message }}</p>
+    {% endfor %}
 
-  <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Проложи маршрут</span></footer>
+    <section class="arcade-board" id="arcade-board" aria-labelledby="arcade-title" data-phase="idle">
+      <div class="arcade-hud">
+        <dl class="arcade-stats">
+          <div><dt>Время</dt><dd id="arcade-clock">{{ round_ms // 1000 }} с</dd></div>
+          <div><dt>Поймано</dt><dd id="arcade-score">0</dd></div>
+          <div><dt>Ошибки</dt><dd id="arcade-errors">0</dd></div>
+          <div><dt>Волна</dt><dd id="arcade-wave">1</dd></div>
+        </dl>
+        <div class="arcade-actions">
+          <button type="button" class="button primary arcade-start" id="arcade-start"{% if ranked_player %} aria-describedby="arcade-quota"{% endif %} disabled>Играть</button>
+          {% if ranked_player %}
+            <p class="arcade-quota" id="arcade-quota">Проверяем попытки…</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="arcade-meter" aria-hidden="true"><span id="arcade-meter-fill"></span></div>
+
+      <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions">
+        <div class="arcade-boost" id="arcade-boost" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="arcade-heartbeat" aria-hidden="true"></div>
+        <div class="arcade-fire-frame" aria-hidden="true"></div>
+        <span class="arcade-wave-cue" id="arcade-wave-cue" aria-hidden="true" hidden></span>
+        <div class="arcade-playfield">
+          <div class="arcade-drop-zone" id="arcade-drop-zone">
+            <span class="arcade-packet" id="arcade-packet" aria-hidden="true">DNS</span>
+          </div>
+          <div class="arcade-baskets" id="arcade-baskets">
+            {% for node in channels %}
+              <div class="arcade-basket" data-layer="{{ loop.index0 }}">
+                <span class="arcade-basket-mark" aria-hidden="true"></span>
+                <strong>{{ node.title }}</strong>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <section class="arcade-result" id="arcade-result" aria-labelledby="arcade-result-title" hidden>
+          <div>
+            <h2 id="arcade-result-title" tabindex="-1">Игра завершена</h2>
+            <p id="arcade-summary"></p>
+            <p class="arcade-save-status" id="arcade-save-status" role="status" hidden></p>
+            <button type="button" class="plain-link" id="arcade-retry-save" hidden>Сохранить ещё раз</button>
+            <a class="button arcade-rating-link arcade-result-link" id="arcade-result-link" href="{{ url_for('rating') }}" hidden>Посмотреть рейтинг</a>
+          </div>
+        </section>
+      </div>
+
+      <div class="arcade-console">
+        <p class="arcade-feedback" id="arcade-feedback" role="status">Удерживай ← или →, чтобы направить карточку к корзинке.</p>
+        <div class="arcade-controls" role="group" aria-label="Управление карточкой" id="arcade-controls">
+          <button type="button" aria-label="Влево" disabled>←</button>
+          <button type="button" aria-label="Сбросить" disabled>↓</button>
+          <button type="button" aria-label="Вправо" disabled>→</button>
+        </div>
+        <span class="arcade-visually-hidden" id="arcade-announcement" aria-live="polite"></span>
+      </div>
+      <noscript><p class="arcade-feedback">Включи JavaScript, чтобы играть.</p></noscript>
+    </section>
+
+    {% include 'tcp-ip-guide.html' %}
+  </main>
+  {% include 'flying-bird.html' %}
 </body>
 </html>
