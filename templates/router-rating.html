@@ -21,15 +21,15 @@
   </header>
 
   <main class="wrap router-game router-rating">
-    <nav class="router-modes" aria-label="Челлендж">
-      <a href="{{ url_for('magic') }}">Челлендж</a>
+    <nav class="router-modes" aria-label="Игры TCP/IP">
+      <a href="{{ url_for('magic') }}">Аркада</a>
       <a href="{{ url_for('rating') }}" aria-current="page">Рейтинг</a>
     </nav>
     <h1>Рейтинг</h1>
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
     {% endfor %}
-    <p class="router-rating-copy">Чем меньше ошибок, тем выше место. У каждого игрока учитывается лучший завершённый раунд. При равном счёте место общее.</p>
+    <p class="router-rating-copy">Результаты челленджа «Проложи маршрут». Чем меньше ошибок, тем выше место. При равном счёте игроки делят место.</p>
 
     {% if station and not station.demo %}
       <section class="board router-rating-board" aria-labelledby="rating-title">
@@ -48,14 +48,10 @@
               {% endfor %}
             </tbody>
           </table>
-          {% if station.signature not in entries | map(attribute='account') %}
-            <p class="router-rating-note">Заверши раунд, чтобы попасть в рейтинг.</p>
-          {% endif %}
         {% else %}
-          <p class="router-rating-note">Рейтинг пока пуст. Заверши раунд, чтобы занять первое место.</p>
+          <p class="router-rating-note">В рейтинге пока нет результатов.</p>
         {% endif %}
       </section>
-      <div class="actions"><a class="button primary" href="{{ url_for('magic') }}">К челленджу <span aria-hidden="true">↗</span></a></div>
     {% else %}
       <div class="actions">
         {% if oauth_ready %}

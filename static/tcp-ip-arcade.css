@@ -15,11 +15,6 @@
 .arcade-page .topbar { min-height: 60px; }
 .arcade-page .button.primary:hover { background: #d3ffeb; border-color: #d3ffeb; }
 
-.arcade-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; }
-.arcade-nav a { color: var(--muted); text-decoration: none; }
-.arcade-nav a[aria-current], .arcade-nav a:hover { color: var(--signal); }
-.arcade-nav a[aria-current] { text-decoration: underline; text-underline-offset: .42em; }
-
 .arcade-intro {
   display: flex;
   flex-wrap: wrap;
@@ -217,7 +212,6 @@
 @media (max-width: 540px) {
   .arcade-page .wrap { width: calc(100% - 20px); }
   .arcade-page .topbar { min-height: 51px; gap: 12px; }
-  .arcade-nav { gap: 8px 12px; font-size: 12px; }
   .arcade-intro { margin-block: 19px 13px; }
   .arcade-intro > p { font-size: 13px; }
   .arcade-playfield { --gutter: 5px; }
