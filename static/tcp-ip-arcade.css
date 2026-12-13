@@ -197,30 +197,55 @@
 }
 .arcade-basket {
   position: relative;
-  display: grid;
-  align-content: end;
-  justify-items: center;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   min-width: 0;
-  min-height: 78px;
+  min-height: 76px;
   margin-inline: clamp(1px, .7vw, 7px);
-  padding: 12px 1px;
-  border: 1px solid var(--basket-color);
-  border-top: 4px solid var(--basket-color);
-  border-radius: 4px 4px 16px 16px;
-  color: var(--text);
-  background:
-    repeating-linear-gradient(90deg, transparent 0 5px, #3f4a6047 5px 6px, transparent 6px 11px) center 12px / 56% 17px no-repeat,
-    linear-gradient(165deg, #ffffff82, transparent 60%) var(--basket-surface);
+  padding: 25px 6px 8px;
+  color: var(--basket-ink, #fcfaff);
   text-align: center;
 }
-.arcade-basket[data-layer="0"] { --basket-color: #22834f; --basket-surface: #a2e3b2; }
-.arcade-basket[data-layer="1"] { --basket-color: #1b65b5; --basket-surface: #a9d4fd; }
-.arcade-basket[data-layer="2"] { --basket-color: #a05b08; --basket-surface: #ffda7c; }
-.arcade-basket[data-layer="3"] { --basket-color: #7540aa; --basket-surface: #d8b8fb; }
+.arcade-basket::before, .arcade-basket::after {
+  position: absolute;
+  content: "";
+}
+.arcade-basket::before {
+  z-index: -1;
+  inset: 7px 3px 1px;
+  border-radius: 0 0 16px 16px;
+  background: var(--basket-surface);
+  box-shadow: 0 4px 10px #241e4326;
+}
+.arcade-basket::after {
+  inset: 0 0 auto;
+  height: 15px;
+  border: 3px solid var(--basket-edge, var(--basket-accent));
+  border-radius: 6px;
+  background: var(--basket-mouth);
+}
+.arcade-basket[data-layer="0"] { --basket-surface: #185e52; --basket-mouth: #103c36; --basket-accent: #8ae3bb; }
+.arcade-basket[data-layer="1"] { --basket-surface: #235a94; --basket-mouth: #15385e; --basket-accent: #9cceff; }
+.arcade-basket[data-layer="2"] { --basket-surface: #efbf6d; --basket-mouth: #63431d; --basket-accent: #ffdf97; --basket-ink: #41290f; }
+.arcade-basket[data-layer="3"] { --basket-surface: #634795; --basket-mouth: #402b65; --basket-accent: #d9b8ff; }
+.arcade-basket-mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: var(--basket-accent);
+}
+.arcade-basket[data-layer="0"] .arcade-basket-mark { clip-path: circle(39%); }
+.arcade-basket[data-layer="1"] .arcade-basket-mark { clip-path: polygon(10% 12%, 46% 12%, 90% 50%, 46% 88%, 10% 88%, 54% 50%); }
+.arcade-basket[data-layer="2"] .arcade-basket-mark { background: #80501e; clip-path: polygon(50% 4%, 96% 50%, 50% 96%, 4% 50%); }
+.arcade-basket[data-layer="3"] .arcade-basket-mark { height: 10px; background: repeating-linear-gradient(90deg, var(--basket-accent) 0 26%, transparent 26% 37%); }
 .arcade-basket strong { font-size: clamp(9px, 1.5vw, 16px); line-height: 1.1; overflow-wrap: anywhere; }
-.arcade-basket[data-aimed] { box-shadow: 0 -7px 18px -8px var(--basket-color); }
-.arcade-basket[data-arrival="hit"], .arcade-basket[data-arrival="correct"] { outline: 2px solid #237b74; outline-offset: -3px; }
-.arcade-basket[data-arrival="miss"] { outline: 2px solid var(--error); outline-offset: -3px; }
+.arcade-basket[data-aimed]::after { box-shadow: 0 0 0 1px var(--basket-mouth), 0 0 14px var(--basket-accent); }
+.arcade-basket[data-arrival="hit"], .arcade-basket[data-arrival="correct"] { --basket-edge: #afffce; }
+.arcade-basket[data-arrival="miss"] { --basket-edge: #ff8ea8; }
+.arcade-basket[data-arrival]::after { box-shadow: 0 0 0 1px var(--basket-mouth), 0 0 14px var(--basket-edge); }
 
 .arcade-console { min-height: 66px; border-top: 1px solid var(--line); }
 .arcade-feedback { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -283,8 +308,12 @@
   .arcade-intro { margin-block: 19px 13px; }
   .arcade-intro > p { font-size: 13px; }
   .arcade-playfield { --gutter: 5px; }
-  .arcade-basket { min-height: 60px; margin-inline: 1px; padding-block: 8px; background-size: 56% 12px, auto; }
-  .arcade-basket strong { font-size: clamp(8px, 2.7vw, 13px); }
+  .arcade-basket { flex-direction: column; gap: 4px; min-height: 62px; margin-inline: 1px; padding: 17px 1px 5px; }
+  .arcade-basket::before { inset-inline: 2px; border-radius: 0 0 10px 10px; }
+  .arcade-basket::after { height: 11px; border-width: 2px; }
+  .arcade-basket-mark { width: 11px; height: 11px; }
+  .arcade-basket[data-layer="3"] .arcade-basket-mark { height: 7px; }
+  .arcade-basket strong { font-size: clamp(8px, 2.65vw, 13px); letter-spacing: -.02em; }
   .arcade-start { padding-inline: 8px; font-size: 12px; }
   .arcade-quota { font-size: 10px; }
   .arcade-console { flex-wrap: wrap; }

@@ -7,7 +7,7 @@
   <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='basket-colors') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='matte-baskets') }}">
   <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='play-cards') }}" defer></script>
 </head>
 <body class="arcade-page">
@@ -64,6 +64,7 @@
           <div class="arcade-baskets" id="arcade-baskets">
             {% for node in channels %}
               <div class="arcade-basket" data-layer="{{ loop.index0 }}">
+                <span class="arcade-basket-mark" aria-hidden="true"></span>
                 <strong>{{ node.title }}</strong>
               </div>
             {% endfor %}
