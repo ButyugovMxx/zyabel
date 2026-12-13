@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 
 from router_catalog import TCP_IP_CHANNELS
-from router_scores import leaderboard, router
+from router_scores import ATTEMPT_LIMIT, ERROR_LIMIT, PACKET_TIMES, leaderboard, router
 
 
 def read_json(url, *, data=None, headers=None):
@@ -83,7 +83,11 @@ def create_app():
 
     @app.get("/magic")
     def magic():
-        return render_template("magic.html", channels=TCP_IP_CHANNELS)
+        return render_template(
+            "magic.html", channels=TCP_IP_CHANNELS, station=session.get("station"),
+            oauth_ready=oauth_ready, demo_enabled=demo_enabled, form_token=current_form_token(),
+            ranked_packets=len(PACKET_TIMES), attempt_limit=ATTEMPT_LIMIT, error_limit=ERROR_LIMIT,
+        )
 
     @app.get("/magic/rating")
     def rating():

@@ -29,7 +29,7 @@
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
     {% endfor %}
-    <p class="router-rating-copy">Результаты челленджа «Проложи маршрут». Чем меньше ошибок, тем выше место. При равном счёте игроки делят место.</p>
+    <p class="router-rating-copy">В таблице учитывается лучший зачётный раунд каждого игрока. Результаты прежнего челленджа тоже входят в рейтинг. При равном числе ошибок игроки делят место.</p>
 
     {% if station and not station.demo %}
       <section class="board router-rating-board" aria-labelledby="rating-title">

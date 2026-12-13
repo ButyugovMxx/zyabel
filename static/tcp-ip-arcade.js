@@ -6,13 +6,20 @@ const dropZone = document.querySelector("#arcade-drop-zone");
 const basketRow = document.querySelector("#arcade-baskets");
 const baskets = [...basketRow.querySelectorAll("button")];
 const controls = [...document.querySelectorAll("#arcade-controls button")];
-const channels = JSON.parse(board.closest("main").dataset.channels);
+const config = board.closest("main").dataset;
+const channels = JSON.parse(config.channels);
 const terms = channels.flatMap((channel, route) => channel.examples.map((example) => ({ ...example, route })));
+const termsByName = new Map(terms.map((term) => [term.name, term]));
 const packet = document.querySelector("#arcade-packet");
 const meter = document.querySelector("#arcade-meter-fill");
 const startButton = document.querySelector("#arcade-start");
+const rankedButton = document.querySelector("#arcade-ranked-start");
+const quotaLabel = document.querySelector("#arcade-quota");
+const saveStatus = document.querySelector("#arcade-save-status");
+const retrySave = document.querySelector("#arcade-retry-save");
 const scoreLabel = document.querySelector("#arcade-score");
 const streakLabel = document.querySelector("#arcade-streak");
+const progressLabel = document.querySelector("#arcade-progress-label");
 const waveLabel = document.querySelector("#arcade-wave");
 const feedback = document.querySelector("#arcade-feedback");
 const announcement = document.querySelector("#arcade-announcement");
@@ -24,6 +31,9 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const milestones = { move: 5, speed: 10 };
 const heldDirections = new Map();
 const horizontalKeys = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
+const rankedErrorLimit = Number(config.errorLimit);
+const rankedPackets = Number(config.rankedPackets);
+const attemptLimit = Number(config.attemptLimit);
 
 let phase = "idle";
 let phaseStart = 0;
@@ -47,6 +57,15 @@ let streak = 0;
 let bestStreak = 0;
 let wave = 1;
 let speed = 0;
+let rankedAttempt;
+let pendingAttemptId;
+let startingRanked = false;
+let savingRanked = false;
+let remaining;
+let resetAt = 0;
+let quotaLoading = false;
+let quotaVersion = 0;
+let quotaRetryAt = 0;
 
 function shuffle(items) {
   const shuffled = [...items];
@@ -72,7 +91,7 @@ function say(message, tone = "") {
 function updateStats() {
   scoreLabel.textContent = score;
   streakLabel.textContent = streak;
-  waveLabel.textContent = wave;
+  waveLabel.textContent = rankedAttempt ? `${rankedAttempt.answers.length} / ${rankedPackets}` : wave;
 }
 
 function measureLayout() {
@@ -147,7 +166,7 @@ function spawn(now) {
   const route = basketAt(position);
   highlightBasket(route);
   announcement.textContent = term.name + (route === undefined ? "." : ". Под карточкой " + channels[route].title.toLowerCase() + " уровень.");
-  setPhase("falling", now, 2900 - speed * 420);
+  setPhase("falling", now, 2550 - speed * 350);
 }
 
 function continueWave(now) {
@@ -213,6 +232,7 @@ function finishLanding(now) {
   const destination = landing.route;
   const hit = destination === term.route;
   const correct = channels[term.route];
+  rankedAttempt?.answers.push(destination ?? -1);
   packet.hidden = true;
   if (destination !== undefined) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
 
@@ -247,11 +267,13 @@ function tick(now) {
     renderFall(1, progress);
     if (progress === 1) finishLanding(now);
   } else if (progress === 1) {
-    if (phase === "feedback" && streak > 0 && streak % milestones.move === 0) moveBaskets(now);
+    if (phase === "feedback" && rankedAttempt && (misses > rankedErrorLimit || !deck.length)) {
+      finish(misses <= rankedErrorLimit);
+    } else if (phase === "feedback" && streak > 0 && streak % milestones.move === 0) moveBaskets(now);
     else if (phase === "encapsulation") nextWave(now);
     else continueWave(now);
   }
-  frame = requestAnimationFrame(tick);
+  if (phase !== "done") frame = requestAnimationFrame(tick);
 }
 
 function dropPacket(route) {
@@ -287,7 +309,110 @@ function setControls(enabled) {
   [...baskets, ...controls].forEach((button) => { button.disabled = !enabled; });
 }
 
-function start() {
+function sendRanked(url, fields) {
+  return fetch(url, {
+    method: "POST",
+    body: new URLSearchParams({ token: config.token, ...fields }),
+    keepalive: true,
+  });
+}
+
+function updateRankedControls() {
+  if (!rankedButton) return;
+  const active = phase !== "idle" && phase !== "done";
+  startButton.disabled = startingRanked || savingRanked;
+  rankedButton.disabled = active || startingRanked || savingRanked || (remaining === 0 && !pendingAttemptId);
+  if (remaining === undefined) return;
+  const seconds = Math.max(0, Math.ceil((resetAt - performance.now()) / 1000));
+  const countdown = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  quotaLabel.textContent = `Зачётные попытки ${remaining} / ${attemptLimit}` + (seconds ? ` · ещё ${countdown} до обновления` : "");
+}
+
+function setQuota(budget) {
+  quotaVersion += 1;
+  remaining = budget.remaining;
+  resetAt = budget.reset_ms ? performance.now() + budget.reset_ms : 0;
+  updateRankedControls();
+}
+
+async function loadQuota() {
+  if (!rankedButton || quotaLoading || startingRanked) return;
+  quotaLoading = true;
+  const version = quotaVersion;
+  try {
+    const response = await fetch(config.quotaUrl);
+    if (!response.ok) throw new Error("Quota unavailable");
+    const budget = await response.json();
+    if (!startingRanked && quotaVersion === version) setQuota(budget);
+  } catch {
+    if (remaining === undefined) quotaLabel.textContent = "Счётчик зачётных попыток недоступен";
+    quotaRetryAt = performance.now() + 15000;
+  } finally {
+    quotaLoading = false;
+  }
+}
+
+async function startRanked() {
+  if (rankedButton.disabled) return;
+  startingRanked = true;
+  updateRankedControls();
+  say("Готовим зачётный раунд…");
+  try {
+    pendingAttemptId ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const response = await sendRanked(config.startUrl, { attempt_id: pendingAttemptId, format: "arcade" });
+    if (response.status < 500 && !response.ok) pendingAttemptId = undefined;
+    if (response.status === 401) {
+      say("Сессия истекла. Обнови страницу и войди снова.", "miss");
+      return;
+    }
+    if (response.status === 429) {
+      setQuota(await response.json());
+      say("Зачётные попытки закончились. Можно сыграть в обычную игру.", "miss");
+      return;
+    }
+    if (!response.ok) throw new Error("Start failed");
+    const round = await response.json();
+    pendingAttemptId = undefined;
+    setQuota(round);
+    start(round);
+  } catch {
+    say("Не удалось запустить зачёт. Попробуй ещё раз.", "miss");
+  } finally {
+    startingRanked = false;
+    updateRankedControls();
+  }
+}
+
+async function saveRanked() {
+  if (!rankedAttempt || savingRanked) return;
+  savingRanked = true;
+  updateRankedControls();
+  retrySave.hidden = true;
+  saveStatus.hidden = false;
+  saveStatus.textContent = "Сохраняем результат…";
+  const url = config.finishUrl.replace("ATTEMPT_ID", rankedAttempt.id);
+  const fields = { answers: JSON.stringify(rankedAttempt.answers) };
+  try {
+    let response = await sendRanked(url, fields);
+    if (response.status === 409) {
+      const { wait_ms } = await response.json();
+      await new Promise((resolve) => setTimeout(resolve, wait_ms + 100));
+      response = await sendRanked(url, fields);
+    }
+    if (!response.ok) throw new Error("Save failed");
+    const saved = await response.json();
+    saveStatus.textContent = saved.ranked ? "Результат учтён в рейтинге." : "Демораунд завершён.";
+  } catch {
+    saveStatus.textContent = "Не удалось сохранить результат.";
+    retrySave.hidden = false;
+  } finally {
+    savingRanked = false;
+    updateRankedControls();
+  }
+}
+
+function start(round) {
   order = baskets.map((_, route) => route);
   basketRow.append(...baskets);
   heldDirections.clear();
@@ -297,21 +422,27 @@ function start() {
   bestStreak = 0;
   speed = 0;
   wave = 1;
-  deck = shuffle(terms);
+  rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
+  deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
   result.hidden = true;
+  saveStatus.hidden = true;
+  retrySave.hidden = true;
   setControls(true);
+  progressLabel.textContent = rankedAttempt ? "Разобрано" : "Волна";
   updateStats();
   startButton.textContent = "Завершить";
-  say("Удерживай ← или →, чтобы двигаться. ↓ ускоряет падение.");
+  say(rankedAttempt ? `В зачёте ${rankedPackets} карточек. Можно допустить до ${rankedErrorLimit} ошибок.`
+    : "Удерживай ← или →, чтобы двигаться. ↓ ускоряет падение.");
   field.focus({ preventScroll: true });
   if (matchMedia("(max-width: 700px)").matches) board.scrollIntoView({ block: "start" });
   const now = performance.now();
   spawn(now);
+  updateRankedControls();
   if (document.hidden) pausedAt = now;
   else frame = requestAnimationFrame(tick);
 }
 
-function finish() {
+function finish(rankedComplete = false) {
   cancelAnimationFrame(frame);
   pausedAt = null;
   setPhase("done", performance.now());
@@ -323,17 +454,31 @@ function finish() {
   encapsulation.hidden = true;
   announcement.textContent = "";
   meter.style.transform = "scaleX(0)";
+  resultTitle.textContent = rankedAttempt ? (rankedComplete ? "Зачёт завершён" : "Попытка прервана") : "Игра завершена";
   summary.textContent = "Поймано " + score + " · Ошибок " + misses + " · Лучшая серия " + bestStreak;
-  say("Можно начать новую игру.");
+  if (rankedAttempt && misses > rankedErrorLimit) say(`Лимит ошибок исчерпан. ${feedback.textContent}`, "miss");
+  else say("Можно начать новую игру.");
   startButton.textContent = "Играть снова";
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
+  if (rankedComplete) saveRanked();
+  else updateRankedControls();
 }
 
 startButton.addEventListener("click", () => {
   if (phase === "idle" || phase === "done") start();
   else finish();
 });
+if (rankedButton) {
+  rankedButton.addEventListener("click", startRanked);
+  retrySave.addEventListener("click", saveRanked);
+  loadQuota();
+  setInterval(() => {
+    const now = performance.now();
+    if (resetAt && now >= Math.max(resetAt, quotaRetryAt)) loadQuota();
+    updateRankedControls();
+  }, 1000);
+}
 
 baskets.forEach((basket, route) => basket.addEventListener("click", () => {
   dropPacket(route);
@@ -366,6 +511,7 @@ document.addEventListener("keyup", (event) => heldDirections.delete(event.key));
 window.addEventListener("blur", () => heldDirections.clear());
 
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadQuota();
   if (phase === "idle" || phase === "done") return;
   if (document.hidden) {
     pausedAt = performance.now();
@@ -381,3 +527,4 @@ document.addEventListener("visibilitychange", () => {
 
 new ResizeObserver(measureLayout).observe(dropZone);
 startButton.disabled = false;
+updateRankedControls();

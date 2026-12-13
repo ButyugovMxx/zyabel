@@ -37,12 +37,16 @@
   scroll-margin-top: 8px;
 }
 .arcade-hud, .arcade-console { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(8px, 2vw, 20px); }
+.arcade-hud { flex-wrap: wrap; }
 .arcade-stats { display: flex; gap: clamp(7px, 3.8vw, 42px); margin: 0; }
 .arcade-stats dt { color: var(--muted); font: 11px var(--mono); }
 .arcade-stats dd { margin: 4px 0 0; font: 700 21px/1 var(--mono); font-variant-numeric: tabular-nums; }
 .arcade-stats div:nth-child(2) dd { color: var(--signal); }
 .arcade-start { min-height: 42px; white-space: nowrap; }
 .arcade-start:disabled { opacity: .6; cursor: default; }
+.arcade-actions { margin-inline-start: auto; }
+.arcade-buttons { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+.arcade-quota { margin: 6px 0 0; color: var(--muted); font: 11px/1.35 var(--mono); text-align: end; }
 .arcade-meter { height: 3px; background: #302e50; }
 .arcade-meter span { display: block; height: 100%; background: linear-gradient(90deg, var(--violet), var(--signal)); transform-origin: left center; }
 
@@ -184,6 +188,7 @@
 .arcade-result > div { max-width: 450px; padding: 18px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .arcade-result h2 { margin: 0 0 8px; color: var(--signal); font-size: clamp(22px, 4vw, 36px); }
 .arcade-result p { margin: 0; color: var(--muted); font-size: 14px; }
+.arcade-result .arcade-save-status { margin-top: 8px; }
 
 @keyframes arcade-frame-join {
   from { opacity: .1; transform: scale(.9); }
@@ -205,6 +210,7 @@
   .arcade-basket { min-height: 60px; margin-inline: 1px; padding-block: 8px; background-size: 56% 12px, auto; }
   .arcade-basket strong { font-size: clamp(8px, 2.7vw, 13px); }
   .arcade-start { padding-inline: 8px; font-size: 12px; }
+  .arcade-quota { font-size: 10px; }
   .arcade-console { flex-wrap: wrap; }
   .arcade-feedback { order: 1; flex-basis: 100%; }
   .arcade-controls { width: 100%; justify-content: center; }

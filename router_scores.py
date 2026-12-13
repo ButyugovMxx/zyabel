@@ -12,6 +12,7 @@ from router_catalog import TCP_IP_CHANNELS
 
 router = Blueprint("router", __name__, url_prefix="/router")
 ROUND_MS = 30_000
+ARCADE_MIN_MS = 3_500
 WINDOW_MS = 3_600_000
 ATTEMPT_LIMIT = 5
 ERROR_LIMIT = 3
@@ -58,6 +59,12 @@ def database():
                 finished_at INTEGER NOT NULL
             );
         """)
+        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                    db.execute("ALTER TABLE attempts ADD COLUMN arcade INTEGER NOT NULL DEFAULT 0")
+                    db.execute("PRAGMA user_version = 1")
         g.router_db = db
     return g.router_db
 
@@ -99,8 +106,10 @@ def quota():
 def start():
     account = session["station"]["signature"]
     attempt_id = request.form.get("attempt_id", "")
-    if not re.fullmatch(r"[a-f0-9]{32}", attempt_id):
+    game_format = request.form.get("format", "classic")
+    if not re.fullmatch(r"[a-f0-9]{32}", attempt_id) or game_format not in {"classic", "arcade"}:
         abort(400)
+    arcade = game_format == "arcade"
 
     db = database()
     with db:
@@ -110,10 +119,10 @@ def start():
         db.execute("DELETE FROM quota WHERE expires_at <= ?", (now,))
         budget = quota_state(db, account, now)
         existing = db.execute(
-            "SELECT account, terms FROM attempts WHERE id = ?", (attempt_id,),
+            "SELECT account, terms, arcade FROM attempts WHERE id = ?", (attempt_id,),
         ).fetchone()
         if existing:
-            if existing["account"] != account:
+            if existing["account"] != account or existing["arcade"] != arcade:
                 abort(409)
             return {"id": attempt_id, "terms": json.loads(existing["terms"]), **budget}
         if budget["remaining"] <= 0:
@@ -130,8 +139,8 @@ def start():
         )
         terms = packet_order()
         db.execute(
-            "INSERT INTO attempts (id, account, started_at, terms) VALUES (?, ?, ?, ?)",
-            (attempt_id, account, now, json.dumps(terms)),
+            "INSERT INTO attempts (id, account, started_at, terms, arcade) VALUES (?, ?, ?, ?, ?)",
+            (attempt_id, account, now, json.dumps(terms), arcade),
         )
     return {"id": attempt_id, "terms": terms, "remaining": ATTEMPT_LIMIT - used, "reset_ms": expires - now}, 201
 
@@ -150,7 +159,7 @@ def finish(attempt_id):
     except ValueError:
         abort(400)
     if not isinstance(answers, list) or len(answers) != len(PACKET_TIMES) or any(
-        type(answer) is not int or not 0 <= answer < len(TCP_IP_CHANNELS)
+        type(answer) is not int or not -1 <= answer < len(TCP_IP_CHANNELS)
         for answer in answers
     ):
         abort(400)
@@ -160,16 +169,19 @@ def finish(attempt_id):
         db.execute("BEGIN IMMEDIATE")
         now = now_ms()
         attempt = db.execute(
-            "SELECT started_at, terms, errors FROM attempts WHERE id = ? AND account = ?",
+            "SELECT started_at, terms, errors, arcade FROM attempts WHERE id = ? AND account = ?",
             (attempt_id, account),
         ).fetchone()
         if attempt is None:
             abort(404)
+        if not attempt["arcade"] and -1 in answers:
+            abort(400)
         if attempt["errors"] is not None:
             return {"errors": attempt["errors"], "ranked": not station["demo"]}
         elapsed = now - attempt["started_at"]
-        if elapsed < ROUND_MS:
-            return {"wait_ms": ROUND_MS - elapsed}, 409
+        minimum = ARCADE_MIN_MS if attempt["arcade"] else ROUND_MS
+        if elapsed < minimum:
+            return {"wait_ms": minimum - elapsed}, 409
         if elapsed >= WINDOW_MS:
             abort(404)
 
