@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 
-from router_catalog import TCP_IP_CHANNELS
+from router_catalog import TCP_IP_CHANNELS, TCP_IP_DISTRACTORS, TCP_IP_DISTRACTOR_SLOTS
 from router_scores import (
     MINUTE_ATTEMPT_LIMIT, MINUTE_ROUND_MS, TIMED_CARD_MIN_MS,
     leaderboard, minute_leaderboard, router, timed_leaderboard,
@@ -88,6 +88,7 @@ def create_app():
         station = session.get("station")
         return render_template(
             "magic.html", channels=TCP_IP_CHANNELS, ranked_player=station and not station["demo"],
+            distractors=TCP_IP_DISTRACTORS, distractor_slots=TCP_IP_DISTRACTOR_SLOTS,
             oauth_ready=oauth_ready, form_token=current_form_token(),
             round_ms=MINUTE_ROUND_MS, card_min_ms=TIMED_CARD_MIN_MS,
             attempt_limit=MINUTE_ATTEMPT_LIMIT,

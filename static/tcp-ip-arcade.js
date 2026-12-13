@@ -8,8 +8,11 @@ const baskets = [...basketRow.children];
 const controls = [...document.querySelectorAll("#arcade-controls button")];
 const config = board.closest("main").dataset;
 const channels = JSON.parse(config.channels);
+const discardRoute = channels.length;
 const terms = channels.flatMap((channel, route) => channel.examples.map((example) => ({ ...example, route })));
-const termsByName = new Map(terms.map((term) => [term.name, term]));
+const distractors = JSON.parse(config.distractors).map((name) => ({ name, route: discardRoute }));
+const distractorSlots = JSON.parse(config.distractorSlots);
+const termsByName = new Map([...terms, ...distractors].map((term) => [term.name, term]));
 const packet = document.querySelector("#arcade-packet");
 const meter = document.querySelector("#arcade-meter-fill");
 const startButton = document.querySelector("#arcade-start");
@@ -59,6 +62,8 @@ let order = baskets.map((_, route) => route);
 let position = .5;
 let targetPosition = .5;
 let halfWidth = 0;
+let fieldLeft = 0;
+let fieldRight = 1;
 let basketBounds = [];
 let aimedRoute;
 let lastMotion = 0;
@@ -90,6 +95,18 @@ function shuffle(items) {
   return shuffled;
 }
 
+function practiceDeck() {
+  const firstBatch = shuffle(terms);
+  const secondBatch = shuffle(terms);
+  if (secondBatch[0] === firstBatch.at(-1)) secondBatch.push(secondBatch.shift());
+  const cards = firstBatch.concat(secondBatch);
+  shuffle(distractors).forEach((term, index) => {
+    const [first, last] = distractorSlots[index];
+    cards.splice(first + Math.floor(Math.random() * (last - first + 1)), 0, term);
+  });
+  return cards.reverse();
+}
+
 function setPhase(next, now, duration = 1) {
   phase = next;
   phaseStart = now;
@@ -119,6 +136,9 @@ function renderClock(now) {
 function measureLayout() {
   const zone = dropZone.getBoundingClientRect();
   if (!zone.width) return;
+  const area = field.getBoundingClientRect();
+  fieldLeft = (area.left - zone.left) / zone.width;
+  fieldRight = (area.right - zone.left) / zone.width;
   if (!packet.hidden) halfWidth = packet.offsetWidth / (2 * zone.width);
   basketBounds = baskets.map((basket) => {
     const bounds = basket.getBoundingClientRect();
@@ -162,9 +182,19 @@ function steer(now) {
   lastMotion = now;
   let direction = 0;
   heldDirections.forEach((value) => { direction += value; });
-  targetPosition = Math.max(halfWidth, Math.min(1 - halfWidth, targetPosition + Math.sign(direction) * 1.06 * seconds));
+  const left = fieldLeft - halfWidth;
+  const right = fieldRight + halfWidth;
+  targetPosition = Math.max(left - .04, Math.min(right + .04, targetPosition + Math.sign(direction) * 1.06 * seconds));
   position += (targetPosition - position) * (1 - Math.exp(-23 * seconds));
-  position = Math.max(halfWidth, Math.min(1 - halfWidth, position));
+  if (position <= left || position >= right) {
+    resolveCard(discardRoute, now);
+    return true;
+  }
+  const edge = position < .07 ? "left" : position > .93 ? "right" : undefined;
+  if (edge !== field.dataset.exit) {
+    if (edge) field.dataset.exit = edge;
+    else delete field.dataset.exit;
+  }
   if (now < basketsSettledAt) return;
   settleBaskets();
   const route = basketAt(position);
@@ -272,29 +302,35 @@ function beginLanding(now) {
   const to = bounds ? Math.max(bounds.left + halfWidth, Math.min(bounds.right - halfWidth, position)) : position;
   landing = { route, from: position, to };
   highlightBasket(undefined);
+  delete field.dataset.exit;
   renderFall(1);
   setPhase("landing", now, 145);
 }
 
-function finishLanding(now) {
-  const destination = landing.route;
+function resolveCard(destination, now) {
   const hit = destination === term.route;
   const correct = channels[term.route];
   rankedAttempt?.answers.push(destination ?? -1);
   waveCards += 1;
   packet.hidden = true;
-  if (destination !== undefined) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
+  highlightBasket(undefined);
+  delete field.dataset.exit;
+  if (baskets[destination]) baskets[destination].dataset.arrival = hit ? "hit" : "miss";
 
   if (hit) {
     score += 1;
     streak += 1;
     bestStreak = Math.max(bestStreak, streak);
-    say(term.name + " → " + correct.title.toLowerCase() + " уровень", "hit");
+    say(correct ? `${term.name} → ${correct.title.toLowerCase()} уровень` : `${term.name} убран за край.`, "hit");
   } else {
     misses += 1;
     streak = 0;
-    baskets[term.route].dataset.arrival = "correct";
-    say(term.name + " → " + correct.title.toLowerCase() + " уровень. " + term.hint, "miss");
+    if (correct) {
+      baskets[term.route].dataset.arrival = "correct";
+      say(`${term.name} → ${correct.title.toLowerCase()} уровень. ${term.hint}`, "miss");
+    } else {
+      say(`${term.name} — лишняя карточка. Уведи её за боковой край.`, "miss");
+    }
   }
 
   updateStats();
@@ -308,10 +344,10 @@ function advance(now) {
     const phaseEnd = phaseStart + phaseDuration;
     if (phaseEnd > until) break;
     if (phase === "falling" || phase === "dropping") {
-      if (phase === "falling") steer(phaseEnd);
+      if (phase === "falling" && steer(phaseEnd)) continue;
       beginLanding(phaseEnd);
     } else if (phase === "landing") {
-      finishLanding(phaseEnd);
+      resolveCard(landing.route, phaseEnd);
     } else {
       if (waveCards >= cardsPerWave[(wave - 1) % cardsPerWave.length]) moveBaskets(phaseEnd, now);
       spawn(phaseEnd);
@@ -319,7 +355,7 @@ function advance(now) {
   }
 
   if (now >= roundEndsAt) {
-    if (phase === "landing") finishLanding(roundEndsAt);
+    if (phase === "landing") resolveCard(landing.route, roundEndsAt);
     finish("time", roundEndsAt);
     return;
   }
@@ -330,8 +366,7 @@ function advance(now) {
   }
   const progress = Math.min(1, Math.max(0, (now - phaseStart) / phaseDuration));
   if (phase === "falling") {
-    steer(now);
-    renderFall(progress);
+    if (!steer(now)) renderFall(progress);
   } else if (phase === "dropping") {
     renderFall(drop + (1 - drop) * progress ** 1.35);
   } else if (phase === "landing" && !reduceMotion.matches) {
@@ -487,7 +522,7 @@ function start(round) {
   waveCards = 0;
   lastWaveEffect = undefined;
   rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
-  deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
+  deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : practiceDeck();
   result.hidden = true;
   saveStatus.hidden = true;
   retrySave.hidden = true;
@@ -518,6 +553,7 @@ function finish(reason, now = performance.now()) {
   basketsSettledAt = boostUntil = 0;
   packet.hidden = true;
   waveCue.hidden = true;
+  delete field.dataset.exit;
   delete board.dataset.pressure;
   announcement.textContent = "";
   renderClock(now);

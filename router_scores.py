@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, g, request, session
 
-from router_catalog import TCP_IP_CHANNELS
+from router_catalog import TCP_IP_CHANNELS, TCP_IP_DISTRACTORS, TCP_IP_DISTRACTOR_SLOTS
 
 
 router = Blueprint("router", __name__, url_prefix="/router")
@@ -38,6 +38,8 @@ PACKETS = {
     for route, channel in enumerate(TCP_IP_CHANNELS)
     for example in channel["examples"]
 }
+DISCARD_ROUTE = len(TCP_IP_CHANNELS)
+MINUTE_ROUTES = {**PACKETS, **dict.fromkeys(TCP_IP_DISTRACTORS, DISCARD_ROUTE)}
 RANDOM = secrets.SystemRandom()
 
 
@@ -142,6 +144,14 @@ def timed_packet_order(count):
     return terms[:count]
 
 
+def minute_packet_order():
+    terms = timed_packet_order(MINUTE_PACKETS - len(TCP_IP_DISTRACTORS))
+    distractors = RANDOM.sample(TCP_IP_DISTRACTORS, len(TCP_IP_DISTRACTORS))
+    for (first, last), term in zip(TCP_IP_DISTRACTOR_SLOTS, distractors, strict=True):
+        terms.insert(RANDOM.randint(first, last), term)
+    return terms
+
+
 @router.get("/quota")
 def quota():
     game_format = FORMATS.get(request.args.get("format", "classic"))
@@ -190,7 +200,7 @@ def start():
             (quota_account, used, expires),
         )
         if game_format == MINUTE_FORMAT:
-            terms = timed_packet_order(MINUTE_PACKETS)
+            terms = minute_packet_order()
         elif game_format == TIMED_FORMAT:
             terms = timed_packet_order(TIMED_PACKETS)
         else:
@@ -216,7 +226,7 @@ def finish(attempt_id):
     except ValueError:
         abort(400)
     if not isinstance(answers, list) or len(answers) > MINUTE_PACKETS or any(
-        type(answer) is not int or not -1 <= answer < len(TCP_IP_CHANNELS)
+        type(answer) is not int or not -1 <= answer <= DISCARD_ROUTE
         for answer in answers
     ):
         abort(400)
@@ -233,7 +243,7 @@ def finish(attempt_id):
             abort(404)
         if attempt["arcade"] >= TIMED_FORMAT:
             return finish_timed(db, station, attempt_id, attempt, answers, now)
-        if len(answers) != len(PACKET_TIMES):
+        if len(answers) != len(PACKET_TIMES) or DISCARD_ROUTE in answers:
             abort(400)
         if not attempt["arcade"] and -1 in answers:
             abort(400)
@@ -270,7 +280,7 @@ def finish_timed(db, station, attempt_id, attempt, answers, now):
     if station["demo"]:
         abort(401)
     minute = attempt["arcade"] == MINUTE_FORMAT
-    if len(answers) > (MINUTE_PACKETS if minute else TIMED_PACKETS):
+    if len(answers) > (MINUTE_PACKETS if minute else TIMED_PACKETS) or (not minute and DISCARD_ROUTE in answers):
         abort(400)
     if attempt["score"] is not None:
         return {"score": attempt["score"], "errors": attempt["errors"], "ranked": True}
@@ -279,7 +289,8 @@ def finish_timed(db, station, attempt_id, attempt, answers, now):
         abort(404)
 
     terms = json.loads(attempt["terms"])
-    mistakes = [answer != PACKETS[term] for answer, term in zip(answers, terms)]
+    routes = MINUTE_ROUTES if minute else PACKETS
+    mistakes = [answer != routes[term] for answer, term in zip(answers, terms)]
     errors = sum(mistakes)
     if minute:
         if len(answers) < MINUTE_ROUND_MS // MINUTE_MAX_CARD_MS - 1:

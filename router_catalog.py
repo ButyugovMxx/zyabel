@@ -86,3 +86,6 @@ TCP_IP_CHANNELS = (
         ),
     },
 )
+
+TCP_IP_DISTRACTORS = ("nHG", "zbl", "pplzn")
+TCP_IP_DISTRACTOR_SLOTS = ((4, 6), (9, 11), (14, 16))

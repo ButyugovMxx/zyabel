@@ -7,17 +7,18 @@
   <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='matte-baskets') }}">
-  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='play-cards') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='side-exits') }}">
+  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='side-exits') }}" defer></script>
 </head>
 <body class="arcade-page">
   <header class="topbar wrap">
-    <a class="brand" href="{{ url_for('index') }}" aria-label="zyabel — портфолио">zyabel<span>.</span></a>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="nHG' — в портфолио">nHG<span>'</span></a>
     <a class="button arcade-rating-link" href="{{ url_for('rating') }}"><span class="arcade-ranking-icon" aria-hidden="true"></span> Рейтинг</a>
     <a class="home-link" href="{{ url_for('index') }}"><span aria-hidden="true">↖</span> В портфолио</a>
   </header>
 
   <main class="wrap arcade-main" data-channels='{{ channels | tojson }}'
+    data-distractors='{{ distractors | tojson }}' data-distractor-slots='{{ distractor_slots | tojson }}'
     data-round-ms="{{ round_ms }}" data-card-min-ms="{{ card_min_ms }}"
     {% if ranked_player %}data-token="{{ form_token }}" data-start-url="{{ url_for('router.start') }}"
     data-quota-url="{{ url_for('router.quota', format='minute') }}" data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"
@@ -27,7 +28,11 @@
         <p class="arcade-caption">Уровни TCP/IP</p>
         <h1 id="arcade-title">Поймай <span>пакет</span></h1>
       </div>
-      <p id="arcade-instructions">У тебя минута, чтобы разложить термины по уровням TCP/IP. Корзинки переставляются после пяти упавших карточек, затем после шести, и так по кругу.</p>
+      <ul class="arcade-rules" id="arcade-instructions">
+        <li>За 60 секунд разложи термины по уровням TCP/IP.</li>
+        <li>← и → двигают карточку, ↓ ускоряет падение. Лишние карточки уводи за боковой край.</li>
+        <li>Корзинки меняются после 5 карточек, затем после 6. Дальше по кругу.</li>
+      </ul>
     </div>
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
@@ -52,10 +57,12 @@
       </div>
       <div class="arcade-meter" aria-hidden="true"><span id="arcade-meter-fill"></span></div>
 
-      <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions arcade-keys">
+      <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions">
         <div class="arcade-boost" id="arcade-boost" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="arcade-heartbeat" aria-hidden="true"></div>
         <div class="arcade-fire-frame" aria-hidden="true"></div>
+        <span class="arcade-exit arcade-exit-left" aria-hidden="true"></span>
+        <span class="arcade-exit arcade-exit-right" aria-hidden="true"></span>
         <span class="arcade-wave-cue" id="arcade-wave-cue" aria-hidden="true" hidden></span>
         <div class="arcade-playfield">
           <div class="arcade-drop-zone" id="arcade-drop-zone">
@@ -89,7 +96,6 @@
           <button type="button" aria-label="Сбросить" disabled>↓</button>
           <button type="button" aria-label="Вправо" disabled>→</button>
         </div>
-        <span class="arcade-visually-hidden" id="arcade-keys">Удерживай стрелки влево и вправо, чтобы двигать карточку. Стрелка вниз ускоряет падение.</span>
         <span class="arcade-visually-hidden" id="arcade-announcement" aria-live="polite"></span>
       </div>
       <noscript><p class="arcade-feedback">Включи JavaScript, чтобы играть.</p></noscript>
