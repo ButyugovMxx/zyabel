@@ -13,7 +13,6 @@ const termsByName = new Map(terms.map((term) => [term.name, term]));
 const packet = document.querySelector("#arcade-packet");
 const meter = document.querySelector("#arcade-meter-fill");
 const startButton = document.querySelector("#arcade-start");
-const practiceButton = document.querySelector("#arcade-practice");
 const quotaLabel = document.querySelector("#arcade-quota");
 const saveStatus = document.querySelector("#arcade-save-status");
 const retrySave = document.querySelector("#arcade-retry-save");
@@ -30,12 +29,11 @@ const result = document.querySelector("#arcade-result");
 const resultTitle = document.querySelector("#arcade-result-title");
 const summary = document.querySelector("#arcade-summary");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const cardsPerWave = 5;
-const waveMs = 10_000;
-const closingWaves = [
-  { effect: "heartbeat", label: "Пульс" },
-  { effect: "fire", label: "Огненная рамка" },
-  { effect: "final", label: "Финальная волна" },
+const cardsPerWave = [5, 6];
+const lateWaveEffects = [
+  { remaining: 10_000, effect: "final", label: "Финиш" },
+  { remaining: 20_000, effect: "fire", label: "Огненная рамка" },
+  { remaining: 30_000, effect: "heartbeat", label: "Пульс" },
 ];
 const basketTravelMs = 470;
 const startingFallMs = 2200;
@@ -52,9 +50,8 @@ let phaseStart = 0;
 let phaseDuration = 1;
 let frame = 0;
 let roundEndsAt = 0;
-let nextWaveAt = 0;
 let waveCards = 0;
-let closingIndex = 0;
+let lastWaveEffect;
 let cardStartedAt = 0;
 let basketsSettledAt = 0;
 let boostUntil = 0;
@@ -191,14 +188,6 @@ function fallDuration() {
   return Math.max(minimumFallMs, startingFallMs - (wave - 1) * 235);
 }
 
-function closingWaveAt() {
-  return closingIndex < closingWaves.length ? roundEndsAt - (closingWaves.length - closingIndex) * waveMs : Infinity;
-}
-
-function waveDeadline() {
-  return closingIndex ? closingWaveAt() : Math.min(nextWaveAt, closingWaveAt());
-}
-
 function spawn(now) {
   if (!deck.length) {
     deck = shuffle(terms);
@@ -221,14 +210,13 @@ function spawn(now) {
 
 function moveBaskets(at, now) {
   const previousDuration = fallDuration();
-  const closingWave = at >= closingWaveAt() ? closingWaves[closingIndex] : undefined;
-  if (closingWave) {
-    closingIndex += 1;
-    board.dataset.pressure = closingWave.effect;
-  }
+  const activeEffect = lateWaveEffects.find(({ remaining }) => roundEndsAt - at <= remaining);
+  const waveEffect = activeEffect === lastWaveEffect ? undefined : activeEffect;
+  lastWaveEffect = activeEffect;
+  if (waveEffect) board.dataset.pressure = waveEffect.effect;
+  else delete board.dataset.pressure;
   wave += 1;
   waveCards = 0;
-  nextWaveAt = at + waveMs;
   updateStats();
   board.style.setProperty("--pace", Math.min(1, (wave - 1) / 7));
   const age = Math.max(0, now - at);
@@ -269,10 +257,10 @@ function moveBaskets(at, now) {
     flames.currentTime = age;
   }
   const faster = fallDuration() < previousDuration;
-  waveCue.textContent = `Волна ${wave} · ${closingWave?.label ?? (faster ? "Ускорение" : "Перестановка")}`;
+  waveCue.textContent = `Волна ${wave} · ${waveEffect?.label ?? (faster ? "Ускорение" : "Перестановка")}`;
   waveCue.hidden = false;
   boostUntil = at + 1050;
-  const detail = closingWave?.label ?? (faster ? "Корзинки поменялись местами, поток ускорился" : "Корзинки поменялись местами");
+  const detail = waveEffect?.label ?? (faster ? "Корзинки поменялись местами, поток ускорился" : "Корзинки поменялись местами");
   say(`Волна ${wave}. ${detail}.`, "event");
 }
 
@@ -318,11 +306,6 @@ function advance(now) {
   // Process completed falls even if the browser skipped frames or the tab was hidden.
   while (true) {
     const phaseEnd = phaseStart + phaseDuration;
-    const changeAt = Math.max(phaseStart, waveDeadline());
-    const roomToMove = phase === "feedback" || (phase === "falling" && phaseEnd - changeAt >= basketTravelMs + 50);
-    if (roomToMove && changeAt < phaseEnd && changeAt <= until) {
-      moveBaskets(changeAt, now);
-    }
     if (phaseEnd > until) break;
     if (phase === "falling" || phase === "dropping") {
       if (phase === "falling") steer(phaseEnd);
@@ -330,7 +313,7 @@ function advance(now) {
     } else if (phase === "landing") {
       finishLanding(phaseEnd);
     } else {
-      if (phaseEnd >= waveDeadline() || (!closingIndex && waveCards >= cardsPerWave)) moveBaskets(phaseEnd, now);
+      if (waveCards >= cardsPerWave[(wave - 1) % cardsPerWave.length]) moveBaskets(phaseEnd, now);
       spawn(phaseEnd);
     }
   }
@@ -400,13 +383,12 @@ function updateRankedControls() {
   const active = phase !== "idle" && phase !== "done";
   const busy = startingRanked || savingRanked;
   startButton.disabled = busy || (!active && remaining === 0 && !pendingAttemptId);
-  practiceButton.disabled = busy || active;
   if (remaining === undefined) return;
   const seconds = Math.max(0, Math.ceil((resetAt - performance.now()) / 1000));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds / 60) % 60;
   const countdown = hours ? `${hours} ч ${minutes} мин` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
-  quotaLabel.textContent = `Зачётные попытки ${remaining} / ${attemptLimit}` + (seconds ? ` · обновятся через ${countdown}` : "");
+  quotaLabel.textContent = `Попытки ${remaining} / ${attemptLimit}` + (seconds ? ` · обновятся через ${countdown}` : "");
 }
 
 function setQuota(budget) {
@@ -426,7 +408,7 @@ async function loadQuota() {
     const budget = await response.json();
     if (!startingRanked && quotaVersion === version) setQuota(budget);
   } catch {
-    if (remaining === undefined) quotaLabel.textContent = "Счётчик зачётных попыток недоступен";
+    if (remaining === undefined) quotaLabel.textContent = "Счётчик попыток недоступен";
     quotaRetryAt = performance.now() + 15000;
   } finally {
     quotaLoading = false;
@@ -437,7 +419,7 @@ async function startRanked() {
   if (startButton.disabled) return;
   startingRanked = true;
   updateRankedControls();
-  say("Готовим зачётный раунд…");
+  say("Готовим раунд…");
   try {
     pendingAttemptId ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
       (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -449,7 +431,7 @@ async function startRanked() {
     }
     if (response.status === 429) {
       setQuota(await response.json());
-      say("Зачётные попытки закончились. Доступна тренировка.", "miss");
+      say("Попытки закончились. Следующий раунд доступен после обновления.", "miss");
       return;
     }
     if (!response.ok) throw new Error("Start failed");
@@ -458,7 +440,7 @@ async function startRanked() {
     setQuota(round);
     start(round);
   } catch {
-    say("Не удалось запустить зачёт. Попробуй ещё раз.", "miss");
+    say("Не удалось запустить раунд. Попробуй ещё раз.", "miss");
   } finally {
     startingRanked = false;
     updateRankedControls();
@@ -482,7 +464,7 @@ async function saveRanked() {
       response = await sendRanked(url, fields);
     }
     if (!response.ok) throw new Error("Save failed");
-    saveStatus.textContent = "Зачётный результат сохранён. В таблице показана твоя лучшая попытка.";
+    saveStatus.textContent = "Результат сохранён. В таблице показана твоя лучшая попытка.";
     resultLink.hidden = false;
   } catch {
     saveStatus.textContent = "Не удалось сохранить результат.";
@@ -503,7 +485,7 @@ function start(round) {
   bestStreak = 0;
   wave = 1;
   waveCards = 0;
-  closingIndex = 0;
+  lastWaveEffect = undefined;
   rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
   deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
   result.hidden = true;
@@ -519,7 +501,6 @@ function start(round) {
   if (matchMedia("(max-width: 700px)").matches) board.scrollIntoView({ block: "start" });
   const now = performance.now();
   roundEndsAt = now + roundMs;
-  nextWaveAt = now + waveMs;
   renderClock(now);
   spawn(now);
   updateRankedControls();
@@ -540,10 +521,10 @@ function finish(reason, now = performance.now()) {
   delete board.dataset.pressure;
   announcement.textContent = "";
   renderClock(now);
-  resultTitle.textContent = reason === "time" ? (rankedAttempt ? "Зачёт завершён" : "Тренировка завершена") : "Раунд прерван";
+  resultTitle.textContent = reason === "time" ? "Время вышло" : "Раунд прерван";
   summary.textContent = "Поймано " + score + " · Ошибок " + misses + " · Лучшая серия " + bestStreak;
-  say(rankedAttempt ? "Можно начать новую игру." : "Для попадания в рейтинг сыграй зачётный раунд.");
-  startButton.textContent = canPlayRanked ? "Начать зачёт" : "Тренировка";
+  say(rankedAttempt ? "Можно начать новую игру." : "Чтобы попасть в рейтинг, войди через Яндекс ID перед игрой.");
+  startButton.textContent = "Играть";
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
   if (rankedAttempt && reason !== "stopped") saveRanked();
@@ -561,7 +542,6 @@ startButton.addEventListener("click", () => {
   }
 });
 if (canPlayRanked) {
-  practiceButton.addEventListener("click", () => start());
   retrySave.addEventListener("click", saveRanked);
   loadQuota();
   setInterval(() => {

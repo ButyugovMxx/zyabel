@@ -6,13 +6,13 @@
   <meta name="description" content="Портфолио Максима Бутюгова — студент СПбГУ, программист на Go, C и Kotlin.">
   <title>Максим Бутюгов — разработчик</title>
   <link href="{{ url_for('static', filename='vendor/bootstrap-5.3.3.min.css') }}" rel="stylesheet">
-  <link href="{{ url_for('static', filename='styles.css', version='local-assets') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='styles.css', version='pink-magic') }}" rel="stylesheet">
 </head>
 <body>
   <nav class="navbar navbar-expand-lg site-nav">
     <div class="container"><a class="navbar-brand mark" href="#top">zyabel<span>.</span></a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="Открыть меню"><span class="navbar-toggler-icon"></span></button>
-      <div class="collapse navbar-collapse" id="nav"><div class="navbar-nav ms-auto"><a class="nav-link" href="#about">Обо мне</a><a class="nav-link" href="#projects">Проекты</a><a class="nav-link" href="#skills">Навыки</a><a class="nav-link" href="#contacts">Контакты</a><a class="nav-link" href="{{ url_for('magic') }}">magic</a></div></div>
+      <div class="collapse navbar-collapse" id="nav"><div class="navbar-nav ms-auto"><a class="nav-link" href="#about">Обо мне</a><a class="nav-link" href="#projects">Проекты</a><a class="nav-link" href="#skills">Навыки</a><a class="nav-link" href="#contacts">Контакты</a><a class="nav-link magic-nav-link" href="{{ url_for('magic') }}">magic</a></div></div>
     </div>
   </nav>
   <main id="top">
