@@ -4,7 +4,7 @@ const board = document.querySelector("#arcade-board");
 const field = document.querySelector("#arcade-field");
 const dropZone = document.querySelector("#arcade-drop-zone");
 const basketRow = document.querySelector("#arcade-baskets");
-const baskets = [...basketRow.querySelectorAll("button")];
+const baskets = [...basketRow.children];
 const controls = [...document.querySelectorAll("#arcade-controls button")];
 const config = board.closest("main").dataset;
 const channels = JSON.parse(config.channels);
@@ -18,28 +18,35 @@ const quotaLabel = document.querySelector("#arcade-quota");
 const saveStatus = document.querySelector("#arcade-save-status");
 const retrySave = document.querySelector("#arcade-retry-save");
 const scoreLabel = document.querySelector("#arcade-score");
-const streakLabel = document.querySelector("#arcade-streak");
-const progressLabel = document.querySelector("#arcade-progress-label");
+const clockLabel = document.querySelector("#arcade-clock");
+const errorsLabel = document.querySelector("#arcade-errors");
 const waveLabel = document.querySelector("#arcade-wave");
 const feedback = document.querySelector("#arcade-feedback");
 const announcement = document.querySelector("#arcade-announcement");
-const encapsulation = document.querySelector("#arcade-encapsulation");
+const boost = document.querySelector("#arcade-boost");
+const waveCue = document.querySelector("#arcade-wave-cue");
 const result = document.querySelector("#arcade-result");
 const resultTitle = document.querySelector("#arcade-result-title");
 const summary = document.querySelector("#arcade-summary");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const milestones = { move: 5, speed: 10 };
+const hitsPerWave = 3;
+const startingFallMs = 2200;
+const minimumFallMs = 760;
 const heldDirections = new Map();
 const horizontalKeys = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
-const rankedErrorLimit = Number(config.errorLimit);
-const rankedPackets = Number(config.rankedPackets);
+const errorLimit = Number(config.errorLimit);
+const roundMs = Number(config.roundMs);
+const cardMinMs = Number(config.cardMinMs);
 const attemptLimit = Number(config.attemptLimit);
 
 let phase = "idle";
 let phaseStart = 0;
 let phaseDuration = 1;
 let frame = 0;
-let pausedAt = null;
+let roundEndsAt = 0;
+let cardStartedAt = 0;
+let basketsSettledAt = 0;
+let boostUntil = 0;
 let order = baskets.map((_, route) => route);
 let position = .5;
 let targetPosition = .5;
@@ -56,7 +63,6 @@ let misses = 0;
 let streak = 0;
 let bestStreak = 0;
 let wave = 1;
-let speed = 0;
 let rankedAttempt;
 let pendingAttemptId;
 let startingRanked = false;
@@ -90,8 +96,16 @@ function say(message, tone = "") {
 
 function updateStats() {
   scoreLabel.textContent = score;
-  streakLabel.textContent = streak;
-  waveLabel.textContent = rankedAttempt ? `${rankedAttempt.answers.length} / ${rankedPackets}` : wave;
+  errorsLabel.textContent = `${misses} / ${errorLimit}`;
+  waveLabel.textContent = wave;
+}
+
+function renderClock(now) {
+  const left = Math.max(0, roundEndsAt - now);
+  const text = `${Math.ceil(left / 1000)} с`;
+  if (clockLabel.textContent !== text) clockLabel.textContent = text;
+  meter.style.transform = `scaleX(${left / roundMs})`;
+  board.classList.toggle("arcade-urgent", left <= 10_000);
 }
 
 function measureLayout() {
@@ -136,6 +150,11 @@ function steer(now) {
   targetPosition = Math.max(halfWidth, Math.min(1 - halfWidth, targetPosition + Math.sign(direction) * .9 * seconds));
   position += (targetPosition - position) * (1 - Math.exp(-23 * seconds));
   position = Math.max(halfWidth, Math.min(1 - halfWidth, position));
+  if (now < basketsSettledAt) return;
+  if (basketsSettledAt) {
+    basketsSettledAt = 0;
+    measureLayout();
+  }
   const route = basketAt(position);
   if (highlightBasket(route) && route !== undefined) {
     announcement.textContent = "Под карточкой " + channels[route].title.toLowerCase() + " уровень.";
@@ -151,69 +170,76 @@ function renderFall(progress, sink = 0) {
   packet.style.setProperty("--fall", progress * 100 + "%");
   packet.style.setProperty("--sink", sink * 30 + "px");
   packet.style.opacity = String(1 - sink * sink);
-  meter.style.transform = "scaleX(" + (1 - progress) + ")";
+}
+
+function fallDuration() {
+  return Math.max(minimumFallMs, startingFallMs - (wave - 1) * 235);
 }
 
 function spawn(now) {
+  if (!deck.length) {
+    deck = shuffle(terms);
+    if (deck.at(-1) === term) deck.unshift(deck.pop());
+  }
   term = deck.pop();
   clearArrival();
   packet.textContent = term.name;
   packet.hidden = false;
   position = targetPosition = .5;
-  lastMotion = now;
+  lastMotion = cardStartedAt = now;
   measureLayout();
   renderFall(0);
-  const route = basketAt(position);
+  const route = now < basketsSettledAt ? undefined : basketAt(position);
   highlightBasket(route);
   announcement.textContent = term.name + (route === undefined ? "." : ". Под карточкой " + channels[route].title.toLowerCase() + " уровень.");
-  setPhase("falling", now, 2550 - speed * 350);
-}
-
-function continueWave(now) {
-  if (deck.length) {
-    spawn(now);
-    return;
-  }
-  clearArrival();
-  setPhase("encapsulation", now, 2500);
-  encapsulation.hidden = false;
-  say("Волна " + wave + " завершена. Сборка кадра Ethernet.", "event");
-}
-
-function nextWave(now) {
-  encapsulation.hidden = true;
-  wave += 1;
-  deck = shuffle(terms);
-  if (deck.at(-1) === term) deck.unshift(deck.pop());
-  updateStats();
-  say("Волна " + wave + " началась.", "event");
-  spawn(now);
+  setPhase("falling", now, fallDuration());
 }
 
 function moveBaskets(now) {
-  clearArrival();
-  const focusedBasket = baskets.find((basket) => basket === document.activeElement);
+  const previousDuration = fallDuration();
+  wave += 1;
+  updateStats();
+  board.style.setProperty("--pace", Math.min(1, (wave - 1) / 7));
   const positions = baskets.map((basket) => basket.getBoundingClientRect().left);
   const shift = 1 + Math.floor(Math.random() * (order.length - 1));
   order = order.slice(shift).concat(order.slice(0, shift));
   basketRow.append(...order.map((route) => baskets[route]));
-  focusedBasket?.focus({ preventScroll: true });
-  setPhase("shuffle", now, 560);
 
   if (!reduceMotion.matches) {
+    const travelMs = 470;
+    basketsSettledAt = now + travelMs;
+    const destinations = baskets.map((basket) => basket.getBoundingClientRect().left);
+    const highPath = baskets[0].offsetHeight + 10;
+    const highPathMovesLeft = shift >= order.length / 2;
     baskets.forEach((basket, route) => {
-      const offset = positions[route] - basket.getBoundingClientRect().left;
-      basket.animate([{ transform: `translateX(${offset}px)` }, { transform: "translateX(0)" }],
-        { duration: 460, easing: "cubic-bezier(.2,.8,.25,1)" });
+      const offset = positions[route] - destinations[route];
+      const rise = (offset > 0) === highPathMovesLeft ? highPath : 9;
+      basket.animate([
+        { transform: `translateX(${offset}px)` },
+        { transform: `translate(${offset * .45}px, ${-rise}px)` },
+        { transform: "translate(0, 0)" },
+      ], { duration: travelMs, easing: "cubic-bezier(.2,.7,.25,1)" });
     });
+    boost.animate([
+      { opacity: 0, transform: "translateY(-28px)", offset: 0 },
+      { opacity: .8, offset: .24 },
+      { opacity: 0, transform: "translateY(38px)", offset: 1 },
+    ], { duration: 750 });
   }
 
-  const faster = streak % milestones.speed === 0 && speed < 4;
-  if (faster) speed += 1;
-  say(faster ? "Корзинки поменялись местами. Поток ускорился!" : "Корзинки поменялись местами.", "event");
+  const faster = fallDuration() < previousDuration;
+  waveCue.textContent = `Волна ${wave}${faster ? " · Ускорение" : ""}`;
+  waveCue.hidden = false;
+  boostUntil = now + 1050;
+  say(faster ? `Волна ${wave}. Корзинки поменялись местами, поток ускорился.`
+    : `Волна ${wave}. Корзинки поменялись местами.`, "event");
 }
 
 function beginLanding(now) {
+  if (basketsSettledAt) {
+    basketsSettledAt = 0;
+    measureLayout();
+  }
   const route = basketAt(position);
   const bounds = basketBounds[route];
   // A card that clips a rim slides inside before it disappears behind the basket.
@@ -221,11 +247,7 @@ function beginLanding(now) {
   landing = { route, from: position, to };
   highlightBasket(undefined);
   renderFall(1);
-  if (reduceMotion.matches) {
-    finishLanding(now);
-    return;
-  }
-  setPhase("landing", now, 180);
+  setPhase("landing", now, 145);
 }
 
 function finishLanding(now) {
@@ -249,54 +271,61 @@ function finishLanding(now) {
   }
 
   updateStats();
-  setPhase("feedback", now, hit ? 260 : 1080);
+  if (misses >= errorLimit) {
+    finish("errors", now);
+    return;
+  }
+  setPhase("feedback", now, Math.max(hit ? 135 : 650, cardStartedAt + cardMinMs - now));
 }
 
 function tick(now) {
+  renderClock(now);
+  if (now >= roundEndsAt) {
+    if (phase === "landing") finishLanding(now);
+    if (phase !== "done") finish("time", now);
+    return;
+  }
+  if (boostUntil && now >= boostUntil) {
+    waveCue.hidden = true;
+    boostUntil = 0;
+  }
   const progress = Math.min(1, Math.max(0, (now - phaseStart) / phaseDuration));
   if (phase === "falling") {
     steer(now);
     renderFall(progress);
     if (progress === 1) beginLanding(now);
   } else if (phase === "dropping") {
-    position = drop.from + (drop.to - drop.from) * (1 - (1 - progress) ** 3);
-    renderFall(drop.height + (1 - drop.height) * progress ** 1.35);
+    renderFall(drop + (1 - drop) * progress ** 1.35);
     if (progress === 1) beginLanding(now);
   } else if (phase === "landing") {
-    position = landing.from + (landing.to - landing.from) * (1 - (1 - progress) ** 2);
-    renderFall(1, progress);
+    if (!reduceMotion.matches) {
+      position = landing.from + (landing.to - landing.from) * (1 - (1 - progress) ** 2);
+      renderFall(1, progress);
+    }
     if (progress === 1) finishLanding(now);
   } else if (progress === 1) {
-    if (phase === "feedback" && rankedAttempt && (misses > rankedErrorLimit || !deck.length)) {
-      finish(misses <= rankedErrorLimit);
-    } else if (phase === "feedback" && streak > 0 && streak % milestones.move === 0) moveBaskets(now);
-    else if (phase === "encapsulation") nextWave(now);
-    else continueWave(now);
+    if (score >= wave * hitsPerWave) moveBaskets(now);
+    spawn(now);
   }
   if (phase !== "done") frame = requestAnimationFrame(tick);
 }
 
-function dropPacket(route) {
-  if (phase !== "falling" || pausedAt !== null) return;
+function dropPacket() {
+  if (phase !== "falling" || document.hidden) return;
   const now = performance.now();
+  if (now >= roundEndsAt) return;
   const height = Math.max(0, (now - phaseStart) / phaseDuration);
   steer(now);
   if (height >= 1) {
     beginLanding(now);
     return;
   }
-  const to = basketBounds[route]?.center ?? position;
-  if (reduceMotion.matches) {
-    position = to;
-    beginLanding(now);
-    return;
-  }
-  drop = { from: position, to, height };
-  setPhase("dropping", now, route === undefined ? 145 : 230);
+  drop = height;
+  setPhase("dropping", now, Math.max(145, basketsSettledAt - now + 25));
 }
 
 function nudge(direction) {
-  if (phase === "falling" && pausedAt === null) targetPosition += direction * .045;
+  if (phase === "falling" && !document.hidden) targetPosition += direction * .045;
 }
 
 function pressDirection(id, direction) {
@@ -306,7 +335,7 @@ function pressDirection(id, direction) {
 }
 
 function setControls(enabled) {
-  [...baskets, ...controls].forEach((button) => { button.disabled = !enabled; });
+  controls.forEach((button) => { button.disabled = !enabled; });
 }
 
 function sendRanked(url, fields) {
@@ -360,7 +389,7 @@ async function startRanked() {
   try {
     pendingAttemptId ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
       (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const response = await sendRanked(config.startUrl, { attempt_id: pendingAttemptId, format: "arcade" });
+    const response = await sendRanked(config.startUrl, { attempt_id: pendingAttemptId, format: "timed" });
     if (response.status < 500 && !response.ok) pendingAttemptId = undefined;
     if (response.status === 401) {
       say("Сессия истекла. Обнови страницу и войди снова.", "miss");
@@ -401,8 +430,7 @@ async function saveRanked() {
       response = await sendRanked(url, fields);
     }
     if (!response.ok) throw new Error("Save failed");
-    const saved = await response.json();
-    saveStatus.textContent = saved.ranked ? "Результат учтён в рейтинге." : "Демораунд завершён.";
+    saveStatus.textContent = "Результат учтён в рейтинге.";
   } catch {
     saveStatus.textContent = "Не удалось сохранить результат.";
     retrySave.hidden = false;
@@ -420,7 +448,6 @@ function start(round) {
   misses = 0;
   streak = 0;
   bestStreak = 0;
-  speed = 0;
   wave = 1;
   rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
   deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
@@ -428,46 +455,46 @@ function start(round) {
   saveStatus.hidden = true;
   retrySave.hidden = true;
   setControls(true);
-  progressLabel.textContent = rankedAttempt ? "Разобрано" : "Волна";
+  board.style.setProperty("--pace", 0);
   updateStats();
-  startButton.textContent = "Завершить";
-  say(rankedAttempt ? `В зачёте ${rankedPackets} карточек. Можно допустить до ${rankedErrorLimit} ошибок.`
-    : "Удерживай ← или →, чтобы двигаться. ↓ ускоряет падение.");
+  startButton.textContent = "Прервать";
+  say("Удерживай ← или →, чтобы двигаться. ↓ ускоряет падение.");
   field.focus({ preventScroll: true });
   if (matchMedia("(max-width: 700px)").matches) board.scrollIntoView({ block: "start" });
   const now = performance.now();
+  roundEndsAt = now + roundMs;
+  renderClock(now);
   spawn(now);
   updateRankedControls();
-  if (document.hidden) pausedAt = now;
-  else frame = requestAnimationFrame(tick);
+  if (!document.hidden) frame = requestAnimationFrame(tick);
 }
 
-function finish(rankedComplete = false) {
+function finish(reason, now = performance.now()) {
   cancelAnimationFrame(frame);
-  pausedAt = null;
-  setPhase("done", performance.now());
+  setPhase("done", now);
   setControls(false);
   heldDirections.clear();
   highlightBasket(undefined);
   clearArrival();
+  [...baskets, boost].forEach((element) => element.getAnimations().forEach((animation) => animation.cancel()));
+  basketsSettledAt = boostUntil = 0;
   packet.hidden = true;
-  encapsulation.hidden = true;
+  waveCue.hidden = true;
   announcement.textContent = "";
-  meter.style.transform = "scaleX(0)";
-  resultTitle.textContent = rankedAttempt ? (rankedComplete ? "Зачёт завершён" : "Попытка прервана") : "Игра завершена";
+  renderClock(now);
+  resultTitle.textContent = { time: "Время вышло", errors: "Три ошибки", stopped: "Раунд прерван" }[reason];
   summary.textContent = "Поймано " + score + " · Ошибок " + misses + " · Лучшая серия " + bestStreak;
-  if (rankedAttempt && misses > rankedErrorLimit) say(`Лимит ошибок исчерпан. ${feedback.textContent}`, "miss");
-  else say("Можно начать новую игру.");
+  if (reason !== "errors") say("Можно начать новую игру.");
   startButton.textContent = "Играть снова";
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
-  if (rankedComplete) saveRanked();
+  if (rankedAttempt && reason !== "stopped") saveRanked();
   else updateRankedControls();
 }
 
 startButton.addEventListener("click", () => {
   if (phase === "idle" || phase === "done") start();
-  else finish();
+  else finish("stopped");
 });
 if (rankedButton) {
   rankedButton.addEventListener("click", startRanked);
@@ -479,10 +506,6 @@ if (rankedButton) {
     updateRankedControls();
   }, 1000);
 }
-
-baskets.forEach((basket, route) => basket.addEventListener("click", () => {
-  dropPacket(route);
-}));
 
 [[controls[0], -1], [controls[2], 1]].forEach(([button, direction]) => {
   button.addEventListener("pointerdown", (event) => {
@@ -514,13 +537,10 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loadQuota();
   if (phase === "idle" || phase === "done") return;
   if (document.hidden) {
-    pausedAt = performance.now();
     cancelAnimationFrame(frame);
     heldDirections.clear();
-  } else if (pausedAt !== null) {
+  } else {
     lastMotion = performance.now();
-    phaseStart += lastMotion - pausedAt;
-    pausedAt = null;
     frame = requestAnimationFrame(tick);
   }
 });

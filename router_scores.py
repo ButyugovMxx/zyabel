@@ -13,6 +13,12 @@ from router_catalog import TCP_IP_CHANNELS
 router = Blueprint("router", __name__, url_prefix="/router")
 ROUND_MS = 30_000
 ARCADE_MIN_MS = 3_500
+TIMED_ROUND_MS = 40_000
+TIMED_CARD_MIN_MS = 350
+TIMED_ERROR_LIMIT = 3
+TIMED_PACKETS = TIMED_ROUND_MS // TIMED_CARD_MIN_MS + 1
+TIMED_FORMAT = 2
+FORMATS = {"classic": 0, "arcade": 1, "timed": TIMED_FORMAT}
 WINDOW_MS = 3_600_000
 ATTEMPT_LIMIT = 5
 ERROR_LIMIT = 3
@@ -58,13 +64,22 @@ def database():
                 errors INTEGER NOT NULL,
                 finished_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS timed_results (
+                account TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                finished_at INTEGER NOT NULL
+            );
         """)
-        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        if db.execute("PRAGMA user_version").fetchone()[0] < 2:
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                if version < 1:
                     db.execute("ALTER TABLE attempts ADD COLUMN arcade INTEGER NOT NULL DEFAULT 0")
-                    db.execute("PRAGMA user_version = 1")
+                if version < 2:
+                    db.execute("ALTER TABLE attempts ADD COLUMN score INTEGER")
+                    db.execute("PRAGMA user_version = 2")
         g.router_db = db
     return g.router_db
 
@@ -97,6 +112,16 @@ def packet_order():
     return terms + repeats
 
 
+def timed_packet_order():
+    terms = []
+    while len(terms) < TIMED_PACKETS:
+        batch = RANDOM.sample(list(PACKETS), len(PACKETS))
+        if terms and batch[0] == terms[-1]:
+            batch.append(batch.pop(0))
+        terms.extend(batch)
+    return terms[:TIMED_PACKETS]
+
+
 @router.get("/quota")
 def quota():
     return quota_state(database(), session["station"]["signature"], now_ms())
@@ -106,10 +131,11 @@ def quota():
 def start():
     account = session["station"]["signature"]
     attempt_id = request.form.get("attempt_id", "")
-    game_format = request.form.get("format", "classic")
-    if not re.fullmatch(r"[a-f0-9]{32}", attempt_id) or game_format not in {"classic", "arcade"}:
+    game_format = FORMATS.get(request.form.get("format", "classic"))
+    if not re.fullmatch(r"[a-f0-9]{32}", attempt_id) or game_format is None:
         abort(400)
-    arcade = game_format == "arcade"
+    if game_format == TIMED_FORMAT and session["station"]["demo"]:
+        abort(401)
 
     db = database()
     with db:
@@ -122,7 +148,7 @@ def start():
             "SELECT account, terms, arcade FROM attempts WHERE id = ?", (attempt_id,),
         ).fetchone()
         if existing:
-            if existing["account"] != account or existing["arcade"] != arcade:
+            if existing["account"] != account or existing["arcade"] != game_format:
                 abort(409)
             return {"id": attempt_id, "terms": json.loads(existing["terms"]), **budget}
         if budget["remaining"] <= 0:
@@ -137,10 +163,10 @@ def start():
             """,
             (account, used, expires),
         )
-        terms = packet_order()
+        terms = timed_packet_order() if game_format == TIMED_FORMAT else packet_order()
         db.execute(
             "INSERT INTO attempts (id, account, started_at, terms, arcade) VALUES (?, ?, ?, ?, ?)",
-            (attempt_id, account, now, json.dumps(terms), arcade),
+            (attempt_id, account, now, json.dumps(terms), game_format),
         )
     return {"id": attempt_id, "terms": terms, "remaining": ATTEMPT_LIMIT - used, "reset_ms": expires - now}, 201
 
@@ -152,13 +178,13 @@ def finish(attempt_id):
     station = session["station"]
     account = station["signature"]
     raw_answers = request.form.get("answers", "")
-    if len(raw_answers) > 160:
+    if len(raw_answers) > 4 * TIMED_PACKETS + 2:
         abort(400)
     try:
         answers = json.loads(raw_answers)
     except ValueError:
         abort(400)
-    if not isinstance(answers, list) or len(answers) != len(PACKET_TIMES) or any(
+    if not isinstance(answers, list) or len(answers) > TIMED_PACKETS or any(
         type(answer) is not int or not -1 <= answer < len(TCP_IP_CHANNELS)
         for answer in answers
     ):
@@ -169,11 +195,15 @@ def finish(attempt_id):
         db.execute("BEGIN IMMEDIATE")
         now = now_ms()
         attempt = db.execute(
-            "SELECT started_at, terms, errors, arcade FROM attempts WHERE id = ? AND account = ?",
+            "SELECT started_at, terms, errors, arcade, score FROM attempts WHERE id = ? AND account = ?",
             (attempt_id, account),
         ).fetchone()
         if attempt is None:
             abort(404)
+        if attempt["arcade"] == TIMED_FORMAT:
+            return finish_timed(db, station, attempt_id, attempt, answers, now)
+        if len(answers) != len(PACKET_TIMES):
+            abort(400)
         if not attempt["arcade"] and -1 in answers:
             abort(400)
         if attempt["errors"] is not None:
@@ -203,6 +233,49 @@ def finish(attempt_id):
                 (account, station["name"], errors, now),
             )
     return {"errors": errors, "ranked": not station["demo"]}
+
+
+def finish_timed(db, station, attempt_id, attempt, answers, now):
+    if station["demo"]:
+        abort(401)
+    if attempt["score"] is not None:
+        return {"score": attempt["score"], "errors": attempt["errors"], "ranked": True}
+    elapsed = now - attempt["started_at"]
+    if elapsed >= WINDOW_MS:
+        abort(404)
+
+    terms = json.loads(attempt["terms"])
+    mistakes = [answer != PACKETS[term] for answer, term in zip(answers, terms)]
+    errors = sum(mistakes)
+    if errors > TIMED_ERROR_LIMIT or (errors == TIMED_ERROR_LIMIT and not mistakes[-1]):
+        abort(422)
+    minimum = (len(answers) - 1) * TIMED_CARD_MIN_MS if errors == TIMED_ERROR_LIMIT else TIMED_ROUND_MS
+    if elapsed < minimum:
+        return {"wait_ms": minimum - elapsed}, 409
+
+    score = len(answers) - errors
+    db.execute("UPDATE attempts SET errors = ?, score = ? WHERE id = ?", (errors, score, attempt_id))
+    db.execute(
+        """
+        INSERT INTO timed_results (account, name, score, finished_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT(account) DO UPDATE SET
+            name = excluded.name,
+            score = excluded.score,
+            finished_at = excluded.finished_at
+        WHERE excluded.score > timed_results.score
+        """,
+        (station["signature"], station["name"], score, now),
+    )
+    return {"score": score, "errors": errors, "ranked": True}
+
+
+def timed_leaderboard():
+    return database().execute("""
+        SELECT account, name, score,
+            RANK() OVER (ORDER BY score DESC) AS position
+        FROM timed_results
+        ORDER BY position, finished_at, account
+    """).fetchall()
 
 
 def leaderboard():

@@ -29,21 +29,22 @@
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
     {% endfor %}
-    <p class="router-rating-copy">В таблице учитывается лучший зачётный раунд каждого игрока. Результаты прежнего челленджа тоже входят в рейтинг. При равном числе ошибок игроки делят место.</p>
+    <p class="router-rating-copy">В аркаде учитывается лучший результат игрока по числу пойманных карточек. При равном счёте игроки делят место.</p>
 
     {% if station and not station.demo %}
-      <section class="board router-rating-board" aria-labelledby="rating-title">
-        <header class="board-header"><h2 id="rating-title">Таблица игроков</h2></header>
-        {% if entries %}
+      {% for title, table, column, label in [('Аркада · 40 секунд', entries, 'score', 'Поймано'), ('Прежний челлендж', classic_entries, 'errors', 'Ошибки')] %}
+      <section class="board router-rating-board" aria-labelledby="rating-table-{{ loop.index }}">
+        <header class="board-header"><h2 id="rating-table-{{ loop.index }}">{{ title }}</h2></header>
+        {% if table %}
           <table class="router-rating-table">
-            <thead><tr><th scope="col">Место</th><th scope="col">Игрок</th><th scope="col">Ошибки</th></tr></thead>
+            <thead><tr><th scope="col">Место</th><th scope="col">Игрок</th><th scope="col">{{ label }}</th></tr></thead>
             <tbody>
-              {% for entry in entries %}
+              {% for entry in table %}
                 {% set own = entry.account == station.signature %}
                 <tr{% if own %} class="router-rating-own"{% endif %}>
                   <td>{{ entry.position }}</td>
                   <th scope="row">{{ entry.name }} <small>№{{ entry.account[-4:] }}{% if own %} · Ты{% endif %}</small></th>
-                  <td>{{ entry.errors }}</td>
+                  <td>{{ entry[column] }}</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -52,6 +53,7 @@
           <p class="router-rating-note">В рейтинге пока нет результатов.</p>
         {% endif %}
       </section>
+      {% endfor %}
     {% else %}
       <div class="actions">
         {% if oauth_ready %}
