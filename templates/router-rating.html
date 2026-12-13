@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="arcade-shell">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101222">
+  <meta name="theme-color" content="#e7f2ff">
   <title>Рейтинг · Поймай пакет — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css', version='rating') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='minute') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='pastel') }}">
 </head>
 <body class="arcade-page">
   <header class="topbar wrap">
@@ -51,7 +51,7 @@
             </tbody>
           </table>
         {% else %}
-          <p class="router-rating-note">В рейтинге пока нет результатов.</p>
+          <p class="router-rating-note">Результаты появятся после первого зачётного раунда.</p>
         {% endif %}
       </section>
     {% endmacro %}

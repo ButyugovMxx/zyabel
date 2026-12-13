@@ -13,10 +13,11 @@ const termsByName = new Map(terms.map((term) => [term.name, term]));
 const packet = document.querySelector("#arcade-packet");
 const meter = document.querySelector("#arcade-meter-fill");
 const startButton = document.querySelector("#arcade-start");
-const rankedButton = document.querySelector("#arcade-ranked-start");
+const practiceButton = document.querySelector("#arcade-practice");
 const quotaLabel = document.querySelector("#arcade-quota");
 const saveStatus = document.querySelector("#arcade-save-status");
 const retrySave = document.querySelector("#arcade-retry-save");
+const resultLink = document.querySelector("#arcade-result-link");
 const scoreLabel = document.querySelector("#arcade-score");
 const clockLabel = document.querySelector("#arcade-clock");
 const errorsLabel = document.querySelector("#arcade-errors");
@@ -31,6 +32,11 @@ const summary = document.querySelector("#arcade-summary");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const cardsPerWave = 5;
 const waveMs = 10_000;
+const closingWaves = [
+  { effect: "heartbeat", label: "Пульс" },
+  { effect: "fire", label: "Огненная рамка" },
+  { effect: "final", label: "Финальная волна" },
+];
 const basketTravelMs = 470;
 const startingFallMs = 2200;
 const minimumFallMs = 760;
@@ -39,6 +45,7 @@ const horizontalKeys = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
 const roundMs = Number(config.roundMs);
 const cardMinMs = Number(config.cardMinMs);
 const attemptLimit = Number(config.attemptLimit);
+const canPlayRanked = Boolean(config.startUrl);
 
 let phase = "idle";
 let phaseStart = 0;
@@ -47,6 +54,7 @@ let frame = 0;
 let roundEndsAt = 0;
 let nextWaveAt = 0;
 let waveCards = 0;
+let closingIndex = 0;
 let cardStartedAt = 0;
 let basketsSettledAt = 0;
 let boostUntil = 0;
@@ -183,6 +191,14 @@ function fallDuration() {
   return Math.max(minimumFallMs, startingFallMs - (wave - 1) * 235);
 }
 
+function closingWaveAt() {
+  return closingIndex < closingWaves.length ? roundEndsAt - (closingWaves.length - closingIndex) * waveMs : Infinity;
+}
+
+function waveDeadline() {
+  return closingIndex ? closingWaveAt() : Math.min(nextWaveAt, closingWaveAt());
+}
+
 function spawn(now) {
   if (!deck.length) {
     deck = shuffle(terms);
@@ -205,6 +221,11 @@ function spawn(now) {
 
 function moveBaskets(at, now) {
   const previousDuration = fallDuration();
+  const closingWave = at >= closingWaveAt() ? closingWaves[closingIndex] : undefined;
+  if (closingWave) {
+    closingIndex += 1;
+    board.dataset.pressure = closingWave.effect;
+  }
   wave += 1;
   waveCards = 0;
   nextWaveAt = at + waveMs;
@@ -248,11 +269,11 @@ function moveBaskets(at, now) {
     flames.currentTime = age;
   }
   const faster = fallDuration() < previousDuration;
-  waveCue.textContent = `Волна ${wave}${faster ? " · Ускорение" : " · Перестановка"}`;
+  waveCue.textContent = `Волна ${wave} · ${closingWave?.label ?? (faster ? "Ускорение" : "Перестановка")}`;
   waveCue.hidden = false;
   boostUntil = at + 1050;
-  say(faster ? `Волна ${wave}. Корзинки поменялись местами, поток ускорился.`
-    : `Волна ${wave}. Корзинки поменялись местами.`, "event");
+  const detail = closingWave?.label ?? (faster ? "Корзинки поменялись местами, поток ускорился" : "Корзинки поменялись местами");
+  say(`Волна ${wave}. ${detail}.`, "event");
 }
 
 function beginLanding(now) {
@@ -297,7 +318,7 @@ function advance(now) {
   // Process completed falls even if the browser skipped frames or the tab was hidden.
   while (true) {
     const phaseEnd = phaseStart + phaseDuration;
-    const changeAt = Math.max(phaseStart, nextWaveAt);
+    const changeAt = Math.max(phaseStart, waveDeadline());
     const roomToMove = phase === "feedback" || (phase === "falling" && phaseEnd - changeAt >= basketTravelMs + 50);
     if (roomToMove && changeAt < phaseEnd && changeAt <= until) {
       moveBaskets(changeAt, now);
@@ -309,7 +330,7 @@ function advance(now) {
     } else if (phase === "landing") {
       finishLanding(phaseEnd);
     } else {
-      if (phaseEnd >= nextWaveAt || waveCards >= cardsPerWave) moveBaskets(phaseEnd, now);
+      if (phaseEnd >= waveDeadline() || (!closingIndex && waveCards >= cardsPerWave)) moveBaskets(phaseEnd, now);
       spawn(phaseEnd);
     }
   }
@@ -375,10 +396,11 @@ function sendRanked(url, fields) {
 }
 
 function updateRankedControls() {
-  if (!rankedButton) return;
+  if (!canPlayRanked) return;
   const active = phase !== "idle" && phase !== "done";
-  startButton.disabled = startingRanked || savingRanked;
-  rankedButton.disabled = active || startingRanked || savingRanked || (remaining === 0 && !pendingAttemptId);
+  const busy = startingRanked || savingRanked;
+  startButton.disabled = busy || (!active && remaining === 0 && !pendingAttemptId);
+  practiceButton.disabled = busy || active;
   if (remaining === undefined) return;
   const seconds = Math.max(0, Math.ceil((resetAt - performance.now()) / 1000));
   const hours = Math.floor(seconds / 3600);
@@ -395,7 +417,7 @@ function setQuota(budget) {
 }
 
 async function loadQuota() {
-  if (!rankedButton || quotaLoading || startingRanked) return;
+  if (!canPlayRanked || quotaLoading || startingRanked) return;
   quotaLoading = true;
   const version = quotaVersion;
   try {
@@ -412,7 +434,7 @@ async function loadQuota() {
 }
 
 async function startRanked() {
-  if (rankedButton.disabled) return;
+  if (startButton.disabled) return;
   startingRanked = true;
   updateRankedControls();
   say("Готовим зачётный раунд…");
@@ -427,7 +449,7 @@ async function startRanked() {
     }
     if (response.status === 429) {
       setQuota(await response.json());
-      say("Зачётные попытки закончились. Можно сыграть в обычную игру.", "miss");
+      say("Зачётные попытки закончились. Доступна тренировка.", "miss");
       return;
     }
     if (!response.ok) throw new Error("Start failed");
@@ -460,7 +482,8 @@ async function saveRanked() {
       response = await sendRanked(url, fields);
     }
     if (!response.ok) throw new Error("Save failed");
-    saveStatus.textContent = "Результат учтён в рейтинге.";
+    saveStatus.textContent = "Зачётный результат сохранён. В таблице показана твоя лучшая попытка.";
+    resultLink.hidden = false;
   } catch {
     saveStatus.textContent = "Не удалось сохранить результат.";
     retrySave.hidden = false;
@@ -480,11 +503,13 @@ function start(round) {
   bestStreak = 0;
   wave = 1;
   waveCards = 0;
+  closingIndex = 0;
   rankedAttempt = round ? { id: round.id, answers: [] } : undefined;
   deck = round ? round.terms.map((name) => termsByName.get(name)).reverse() : shuffle(terms);
   result.hidden = true;
   saveStatus.hidden = true;
   retrySave.hidden = true;
+  resultLink.hidden = true;
   setControls(true);
   board.style.setProperty("--pace", 0);
   updateStats();
@@ -512,12 +537,13 @@ function finish(reason, now = performance.now()) {
   basketsSettledAt = boostUntil = 0;
   packet.hidden = true;
   waveCue.hidden = true;
+  delete board.dataset.pressure;
   announcement.textContent = "";
   renderClock(now);
-  resultTitle.textContent = reason === "time" ? "Время вышло" : "Раунд прерван";
+  resultTitle.textContent = reason === "time" ? (rankedAttempt ? "Зачёт завершён" : "Тренировка завершена") : "Раунд прерван";
   summary.textContent = "Поймано " + score + " · Ошибок " + misses + " · Лучшая серия " + bestStreak;
-  say("Можно начать новую игру.");
-  startButton.textContent = "Играть снова";
+  say(rankedAttempt ? "Можно начать новую игру." : "Для попадания в рейтинг сыграй зачётный раунд.");
+  startButton.textContent = canPlayRanked ? "Начать зачёт" : "Тренировка";
   result.hidden = false;
   resultTitle.focus({ preventScroll: true });
   if (rankedAttempt && reason !== "stopped") saveRanked();
@@ -525,15 +551,17 @@ function finish(reason, now = performance.now()) {
 }
 
 startButton.addEventListener("click", () => {
-  if (phase === "idle" || phase === "done") start();
-  else {
+  if (phase === "idle" || phase === "done") {
+    if (canPlayRanked) startRanked();
+    else start();
+  } else {
     const now = performance.now();
     advance(now);
     if (phase !== "done") finish("stopped", now);
   }
 });
-if (rankedButton) {
-  rankedButton.addEventListener("click", startRanked);
+if (canPlayRanked) {
+  practiceButton.addEventListener("click", () => start());
   retrySave.addEventListener("click", saveRanked);
   loadQuota();
   setInterval(() => {

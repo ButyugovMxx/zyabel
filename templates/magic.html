@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="arcade-shell">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101222">
+  <meta name="theme-color" content="#e7f2ff">
   <title>Поймай пакет · Аркада TCP/IP — zyabel</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='magic.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='router.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='minute') }}">
-  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='minute') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tcp-ip-arcade.css', version='pastel') }}">
+  <script src="{{ url_for('static', filename='tcp-ip-arcade.js', version='ranked-start') }}" defer></script>
 </head>
 <body class="arcade-page">
   <header class="topbar wrap">
@@ -27,7 +27,7 @@
         <p class="arcade-caption">Уровни TCP/IP</p>
         <h1 id="arcade-title">Поймай <span>пакет</span></h1>
       </div>
-      <p id="arcade-instructions">У тебя минута, чтобы разложить термины по уровням TCP/IP. Каждые 10 секунд или пять карточек корзинки меняются местами, а поток ускоряется.</p>
+      <p id="arcade-instructions">У тебя минута, чтобы разложить термины по уровням TCP/IP. В начале волна меняется через 10 секунд или после пяти карточек. Финальные волны идут по таймеру.</p>
     </div>
     {% for message in get_flashed_messages() %}
       <p class="notice" role="alert">{{ message }}</p>
@@ -43,11 +43,12 @@
         </dl>
         <div class="arcade-actions">
           <div class="arcade-buttons">
-            <button type="button" class="button primary arcade-start" id="arcade-start" disabled>Начать игру</button>
             {% if ranked_player %}
-              <button type="button" class="button arcade-start" id="arcade-ranked-start" aria-describedby="arcade-quota" disabled>В зачёт</button>
-            {% elif oauth_ready %}
-              <a class="button arcade-start" href="{{ url_for('yandex_login') }}">Войти для зачёта</a>
+              <button type="button" class="button primary arcade-start" id="arcade-start" aria-describedby="arcade-quota" disabled>Начать зачёт</button>
+              <button type="button" class="button arcade-start" id="arcade-practice" disabled>Тренировка</button>
+            {% else %}
+              {% if oauth_ready %}<a class="button primary arcade-start" href="{{ url_for('yandex_login') }}">Войти для зачёта</a>{% endif %}
+              <button type="button" class="button{% if not oauth_ready %} primary{% endif %} arcade-start" id="arcade-start" disabled>Тренировка</button>
             {% endif %}
           </div>
           {% if ranked_player %}<p class="arcade-quota" id="arcade-quota">Проверяем зачётные попытки…</p>{% endif %}
@@ -58,6 +59,7 @@
       <div class="arcade-field" id="arcade-field" tabindex="-1" role="group" aria-label="Игровое поле" aria-describedby="arcade-instructions arcade-keys">
         <div class="arcade-boost" id="arcade-boost" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="arcade-heartbeat" aria-hidden="true"></div>
+        <div class="arcade-fire-frame" aria-hidden="true"></div>
         <span class="arcade-wave-cue" id="arcade-wave-cue" aria-hidden="true" hidden></span>
         <div class="arcade-playfield">
           <div class="arcade-drop-zone" id="arcade-drop-zone">
@@ -65,7 +67,7 @@
           </div>
           <div class="arcade-baskets" id="arcade-baskets">
             {% for node in channels %}
-              <div class="arcade-basket" style="--basket-color: {{ node.color }}">
+              <div class="arcade-basket" data-layer="{{ loop.index0 }}">
                 <strong>{{ node.title }}</strong>
               </div>
             {% endfor %}
@@ -78,6 +80,7 @@
             <p id="arcade-summary"></p>
             <p class="arcade-save-status" id="arcade-save-status" role="status" hidden></p>
             <button type="button" class="plain-link" id="arcade-retry-save" hidden>Сохранить ещё раз</button>
+            <a class="button arcade-rating-link arcade-result-link" id="arcade-result-link" href="{{ url_for('rating') }}" hidden>Посмотреть рейтинг</a>
           </div>
         </section>
       </div>
