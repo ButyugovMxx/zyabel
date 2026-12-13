@@ -42,7 +42,7 @@ function flyBird() {
   birdAnimation = flyingBird.animate([
     { transform: `translate(${start.x}px, ${start.y}px)` },
     { transform: `translate(${start.x + (destination.x - start.x) * .3}px, ${start.y + 35}px)` },
-    { transform: `translate(${start.x + (destination.x - start.x) * .7}px, ${Math.max(8, start.y - 45)}px)` },
+    { transform: `translate(${start.x + (destination.x - start.x) * .7}px, ${Math.max(8, start.y - 23)}px)` },
     { transform: `translate(${destination.x}px, ${destination.y}px)` },
   ], { duration: 1900, easing: "ease-in-out" });
   birdAnimation.onfinish = () => {
