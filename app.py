@@ -90,6 +90,10 @@ def create_app():
             attempt_limit=ATTEMPT_LIMIT, goal=len(PACKET_TIMES) - ERROR_LIMIT,
         )
 
+    @app.get("/magic/arcade")
+    def arcade():
+        return render_template("magic-arcade.html", channels=TCP_IP_CHANNELS)
+
     @app.get("/magic/rating")
     def rating():
         station = session.get("station")

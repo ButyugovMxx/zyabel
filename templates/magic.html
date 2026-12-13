@@ -28,6 +28,7 @@
     data-finish-url="{{ url_for('router.finish', attempt_id='ATTEMPT_ID') }}"{% endif %}>
     <nav class="router-modes" aria-label="Челлендж">
       <a href="{{ url_for('magic') }}" aria-current="page">Челлендж</a>
+      <a href="{{ url_for('arcade') }}">Аркада</a>
       <a href="{{ url_for('rating') }}">Рейтинг</a>
     </nav>
     <div class="layout">
@@ -117,24 +118,7 @@
         {% endif %}
       </section>
     </div>
-    <details class="router-guide">
-        <summary>Подсказка по уровням TCP/IP</summary>
-        <div class="router-guide-grid">
-          {% for node in channels %}
-            <section>
-              <h2>{{ loop.index }}. {{ node.title }}</h2>
-              <dl>
-                {% for example in node.examples %}
-                  <dt>{{ example.name }}</dt>
-                  <dd>{{ example.hint }}</dd>
-                {% endfor %}
-              </dl>
-            </section>
-          {% endfor %}
-        </div>
-        <p>В четырёхуровневой модели TCP/IP ARP относится к канальному уровню. <a href="https://www.rfc-editor.org/rfc/rfc1122.html#section-2.3.2">RFC 1122</a></p>
-        <p>Уровень VPN зависит от технологии. IPsec защищает трафик на сетевом уровне, а OpenVPN в режиме TAP туннелирует кадры канального уровня. <a href="https://www.rfc-editor.org/rfc/rfc4301.html">RFC 4301</a> · <a href="https://community.openvpn.net/Pages/BridgingAndRouting">OpenVPN</a></p>
-    </details>
+    {% include 'tcp-ip-guide.html' %}
   </main>
 
   <footer class="wrap page-footer"><span>Максим Бутюгов</span><span>Проложи маршрут</span></footer>
